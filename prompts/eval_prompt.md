@@ -2,84 +2,21 @@ Write a Python script that uses the training results of the models and the test 
 
 - Pipeline Mode: "${mode}"
 - Trained Models: ${models_trained}
-- Test Features Path: "${test_features_path}"
+- Test Features Path (not needed): "${test_features_path}"
 - Test Labels Path: "${test_labels_path}"
 - Models Directory: "${models_dir}"
 - ROC Data JSON Path: "${roc_json_path}"
 - Models Training Metrics: ${models_metrics}
 - Resource Plot Path: "${resource_plot_path}"
 
-TEST DATA LOADING RULES:
-- When loading Test Features ("${test_features_path}"):
-  - If Mode is 'ML': This file is a scipy sparse matrix (in NPZ format). Load it using `scipy.sparse.load_npz("${test_features_path}")`. FOR RESOURCE AND MEMORY EFFICIENCY, DO NOT CONVERT IT TO A DENSE NUMPY ARRAY WITH `.toarray()`. Scikit-learn models natively support sparse matrices as input and generate predictions directly.
-  - If Mode is 'DL': This file is a dense numpy array (in NPY format). Load it using `np.load("${test_features_path}")`.
-- When loading Test Labels ("${test_labels_path}"):
-  - For both modes, this file is a numpy array (in NPY format). Load it using `np.load("${test_labels_path}")`.
-  - Flatten the labels to form a 1D integer array: `y_test = np.ravel(y_test).astype(int)`.
-
-- MODEL LOADING AND PREDICTION RULES:
-- ALWAYS use the defined "Models Directory" ("${models_dir}") path. DO NOT attempt to load models from other directories (e.g., the directory where the test features file is located).
-- If Mode is 'ML':
-  - Models are loaded from "${models_dir}/[model_name].pkl". Use `joblib` for loading (`import joblib` and `joblib.load()`).
-  - CRITICAL: Both `GaussianNB` and `auto_model` (HistGradientBoostingClassifier) do NOT support sparse matrices. In your evaluation loop, you MUST check if the model name is `"GaussianNB"` or `"auto_model"` and convert `X_test` to dense using `.toarray()` before passing it to `.predict()` or `.predict_proba()`.
-    Example structure for ML prediction loop:
-    ```python
-    for model_name in models_trained:
-        model_path = os.path.join(models_dir, f"{model_name}.pkl")
-        model = joblib.load(model_path)
-        
-        # Check if model requires dense input
-        if model_name in ["GaussianNB", "auto_model"]:
-            X_eval = X_test.toarray()
-        else:
-            X_eval = X_test
-            
-        preds = model.predict(X_eval)
-        # and similarly for predict_proba if needed...
-    ```
-- If Mode is 'DL':
-  - Models are trained and saved using **PyTorch** at `${models_dir}/[model_name].pt` (or `.h5`).
-  - CRITICAL: Add this block at the TOP of your script:
-    ```python
-    import os
-    import sys
-    import torch
-    import torch.nn as nn
-
-    device = torch.device('cuda' if torch.cuda.is_available() else 'cpu')
-    print(f"[INFO] Evaluation PyTorch using device: {device} ({torch.cuda.get_device_name(0) if torch.cuda.is_available() else 'CPU'})")
-
-    # Add models_dir to sys.path to resolve auto_DL_models module if present
-    models_dir_abs = os.path.abspath("${models_dir}")
-    if models_dir_abs not in sys.path:
-        sys.path.insert(0, models_dir_abs)
-    try:
-        from auto_DL_models import *
-    except ImportError:
-        pass
-    ```
-  - Load each model using: `model = torch.load(model_path, map_location=device, weights_only=False)`.
-  - Call `model.to(device)` and `model.eval()`.
-  - Pass test inputs as PyTorch Tensors on `device` within a `with torch.no_grad():` block in batches of 512 to compute predictions and probability scores:
-    ```python
-    X_test_tensor = torch.tensor(X_test, dtype=torch.long)
-    all_probs = []
-    with torch.no_grad():
-        for i in range(0, len(X_test_tensor), 512):
-            batch_x = X_test_tensor[i:i+512].to(device)
-            outputs = model(batch_x)
-            if outputs.shape[-1] == 1:
-                probs = outputs.squeeze(-1)
-            else:
-                probs = torch.softmax(outputs, dim=-1)[:, 1]
-            all_probs.append(probs.cpu().numpy())
-    proba = np.concatenate(all_probs).ravel()
-    preds = (proba >= 0.5).astype(int)
-    ```
-  - Use `proba` directly as the positive-class score for ROC AUC computation (`roc_curve(y_true, proba)`).
-  - CRITICAL WINDOWS MULTIPROCESSING: Do NOT use `multiprocessing` or `threading`. Run sequentially.
-- ERROR HANDLING:
-  - If an error occurs during model loading or prediction, DO NOT silently generate mock predictions! Raise the exception or exit the script with a non-zero exit code so that the self-healing mechanism can detect and fix the issue.
+INPUTS (the training step already saved everything; NOTHING is re-predicted and NO model file is loaded):
+- Test labels: `y_test = np.ravel(np.load("${test_labels_path}")).astype(int)`.
+- Let `run_dir = os.path.dirname(os.path.abspath("${models_dir}"))`. The seed-42 test predictions of every trained model are in `run_dir/predictions/<model_name>_seed42.npz`, with the arrays `pred` (0/1 labels) and `proba` (positive-class score; for LinearSVC and SGDClassifier it is the decision-function margin, which is fine for ROC but is NOT a probability). `<model_name>` is exactly an entry of the Trained Models list.
+- Load them with `np.load(path)`; check that `len(pred) == len(y_test)` and RAISE an error otherwise. If a file is missing, RAISE an error. Do NOT generate mock predictions, do NOT fall back to anything else, do NOT load `.pkl`, `.h5` or `.pt` model files and do NOT import `auto_DL_models`.
+- Compute accuracy, precision, recall, F1 (binary, positive class = phishing = 1) from `pred`, and ROC / AUC with `roc_curve(y_test, proba)` and `roc_auc_score(y_test, proba)`. The test features file is not needed.
+- If `run_dir/seed_results.json` exists, read it and add, for every model, the keys `accuracy_mean`, `accuracy_std`, `f1_mean`, `f1_std` (mean and population standard deviation over the five seeds, exactly as stored there; do not recompute them) to that model's entry in the Metrics Summary JSON. If the file is missing, omit these keys.
+- Run sequentially; do NOT use `multiprocessing` or `threading`.
+- ERROR HANDLING: if anything fails, raise the exception or exit with a non-zero code so that the self-healing mechanism can detect and fix the issue.
 
 
 GRAPHICAL AND JSON REQUIREMENTS:
