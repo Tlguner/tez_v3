@@ -1,380 +1,148 @@
 # -*- coding: utf-8 -*-
 """
-Universal McNemar Statistical Significance Test Script
-Dynamically compares test predictions of top models (DL vs DL, ML vs ML, DL vs ML)
-across any dataset (18.6K, 82.5K, etc.) using continuity-corrected McNemar's test.
+McNemar significance tests (v3).
 
-Updates:
-- Uses verified PyTorch forward fallback to load all 9 DL architectures accurately.
-- Saves every evaluated model's binary test predictions (y_pred) to
-  <run_dir>/predictions/<model_name>_y_pred.npy for full reproducibility.
-- Automatically preserves any pre-existing mcnemar_test_results.json as
-  mcnemar_test_results_old.json before writing updated results.
+Reads the test predictions that the training step already saved
+(<run_dir>/predictions/<model>_seed42.npz, keys: pred, proba) and the test labels
+(<run_dir>/y_test.npy). No model is loaded and nothing is re-predicted.
+
+- ALL model pairs inside the run are tested (not only champion vs. the rest).
+- Continuity-corrected McNemar chi-square test, seed-42 models.
+- Holm step-down correction over all pairs of the run; raw and corrected p-values are saved.
+- Optional: pass a second run directory (the ML or DL counterpart on the SAME dataset/split)
+  to also test every cross-mode pair. The test labels of both runs must be identical.
+
+Usage: python mcnemar_test.py <run_dir> [counterpart_run_dir]
 """
 
 import os
 import sys
-import glob
 import json
+import glob
 import io
-import shutil
-import torch
-import torch.nn as nn
+import itertools
 import numpy as np
-import joblib
 from scipy.stats import chi2
 
-# Force UTF-8 encoding for Windows terminal
 if hasattr(sys.stdout, 'buffer'):
     sys.stdout = io.TextIOWrapper(sys.stdout.buffer, encoding='utf-8')
 if hasattr(sys.stderr, 'buffer'):
     sys.stderr = io.TextIOWrapper(sys.stderr.buffer, encoding='utf-8')
 
 REPO_DIR = os.path.dirname(os.path.abspath(__file__))
-if REPO_DIR not in sys.path:
-    sys.path.insert(0, REPO_DIR)
-
-device = torch.device('cuda' if torch.cuda.is_available() else 'cpu')
-
-try:
-    from auto_DL_models import *
-except Exception as e:
-    print(f"[WARN] Could not import auto_DL_models: {e}")
+SEED = 42
 
 
-# Canonical counterpart mapping for strict paired ML vs DL testing
-CANONICAL_COUNTERPARTS = {
-    "run_2026-08-19_14-03-50": os.path.join(REPO_DIR, "thesis_pipeline", "ML", "runs", "run_2026-08-13_16-34-25"),
-    "run_2026-08-19_13-34-57": os.path.join(REPO_DIR, "thesis_pipeline", "ML", "runs", "run_2026-08-13_10-50-39"),
-    "run_2026-08-13_16-34-25": os.path.join(REPO_DIR, "thesis_pipeline", "DL", "runs", "run_2026-08-19_14-03-50"),
-    "run_2026-08-13_10-50-39": os.path.join(REPO_DIR, "thesis_pipeline", "DL", "runs", "run_2026-08-19_13-34-57"),
-}
+def load_run(run_dir):
+    """Returns (y_test, {model_name: pred}) for the seed-42 predictions of a run."""
+    y_path = os.path.join(run_dir, "y_test.npy")
+    if not os.path.exists(y_path):
+        raise FileNotFoundError(f"Missing {y_path}")
+    y = np.ravel(np.load(y_path)).astype(int)
+    preds = {}
+    pattern = os.path.join(run_dir, "predictions", f"*_seed{SEED}.npz")
+    for path in sorted(glob.glob(pattern)):
+        name = os.path.basename(path)[: -len(f"_seed{SEED}.npz")]
+        p = np.load(path)["pred"].astype(int)
+        if len(p) != len(y):
+            print(f"[WARN] {name}: {len(p)} predictions but {len(y)} labels, skipped")
+            continue
+        preds[name] = p
+    if not preds:
+        raise FileNotFoundError(f"No seed-{SEED} prediction files found in {pattern}")
+    return y, preds
 
 
-def find_latest_run(mode="DL"):
-    runs_dir = os.path.join(REPO_DIR, "thesis_pipeline", mode, "runs")
-    if os.path.exists(runs_dir):
-        valid = [
-            r for r in glob.glob(os.path.join(runs_dir, "run_*"))
-            if os.path.exists(os.path.join(r, "models"))
-            and os.path.exists(os.path.join(r, "auto_ML_results.json"))
-        ]
-        valid.sort(key=lambda x: os.path.basename(x).replace("-", "").replace("_", ""))
-        if valid:
-            return valid[-1]
-    latest = os.path.join(REPO_DIR, "thesis_pipeline", mode, "latest")
-    if os.path.exists(latest):
-        return latest
-    return None
-
-
-def load_dataset_from_run(run_dir):
-    """Loads X_test and y_test from a run directory (supports both .npy and .npz)."""
-    x_npy = os.path.join(run_dir, "X_test.npy")
-    y_npy = os.path.join(run_dir, "y_test.npy")
-
-    if os.path.exists(x_npy) and os.path.exists(y_npy):
-        X_test = np.load(x_npy)
-        y_test = np.ravel(np.load(y_npy)).astype(int)
-        return X_test, y_test
-
-    x_npz = os.path.join(run_dir, "X_test.npz")
-    if os.path.exists(x_npz) and os.path.exists(y_npy):
-        import scipy.sparse
-        X_test = scipy.sparse.load_npz(x_npz)
-        y_test = np.ravel(np.load(y_npy)).astype(int)
-        return X_test, y_test
-
-    return None, None
-
-
-def forward_pytorch(m, bx):
-    """Safely executes forward pass on saved PyTorch models with legacy architecture fallback."""
-    try:
-        return m(bx)
-    except Exception:
-        if hasattr(m, 'conv3') and hasattr(m, 'conv4') and hasattr(m, 'conv5'):
-            emb = m.embedding(bx).transpose(1, 2)
-            c3 = m.pool(torch.relu(m.conv3(emb))).squeeze(-1)
-            c4 = m.pool(torch.relu(m.conv4(emb))).squeeze(-1)
-            c5 = m.pool(torch.relu(m.conv5(emb))).squeeze(-1)
-            cat = torch.cat([c3, c4, c5], dim=1)
-            return m.sigmoid(m.fc(m.dropout(cat)))
-        elif hasattr(m, 'attn'):
-            x = m.embedding(bx)
-            gru_out, _ = m.gru(x)
-            attn_out, _ = m.attn(gru_out, gru_out, gru_out)
-            attn_out = attn_out.transpose(1, 2)
-            p_layer = m.pool if hasattr(m, 'pool') else getattr(m, 'adaptive_pool', None)
-            if p_layer is None:
-                p_layer = nn.AdaptiveMaxPool1d(1)
-            pooled = p_layer(attn_out).squeeze(-1)
-            dense = m.relu(m.fc1(pooled))
-            dense = m.dropout(dense)
-            return m.sigmoid(m.fc2(dense))
-        elif hasattr(m, 'conv') and hasattr(m, 'lstm') and not hasattr(m, 'conv3'):
-            x = torch.relu(m.conv(m.embedding(bx).transpose(1, 2)))
-            p_layer = m.pool if hasattr(m, 'pool') else getattr(m, 'maxpool', None)
-            p = p_layer(x).transpose(1, 2)
-            out, (hn, cn) = m.lstm(p)
-            return m.sigmoid(m.fc(m.dropout(hn[-1])))
-        raise
-
-
-def get_predictions_for_model(model_path, X_test):
-    """Universal predictor supporting Scikit-learn and PyTorch models."""
-    if not os.path.exists(model_path):
-        return None
-
-    # 1. Scikit-learn (.pkl / .joblib)
-    if model_path.endswith(".pkl") or model_path.endswith(".joblib"):
-        try:
-            model = joblib.load(model_path)
-            if hasattr(X_test, "toarray") and type(model).__name__ in ["GaussianNB", "HistGradientBoostingClassifier"]:
-                return np.ravel(model.predict(X_test.toarray())).astype(int)
-            return np.ravel(model.predict(X_test)).astype(int)
-        except Exception as e:
-            print(f"  [WARN] Failed to load/predict sklearn model {os.path.basename(model_path)}: {e}")
-            return None
-
-    # 2. PyTorch (.pt / .h5)
-    try:
-        model = torch.load(model_path, map_location=device, weights_only=False)
-        if isinstance(model, nn.Module) or hasattr(model, "eval"):
-            model.to(device)
-            model.eval()
-            if not hasattr(model, 'pool'):
-                model.pool = nn.AdaptiveMaxPool1d(1)
-            if not hasattr(model, 'relu'):
-                model.relu = nn.ReLU()
-            X_tensor = (
-                torch.tensor(X_test, dtype=torch.long)
-                if isinstance(X_test, np.ndarray)
-                else torch.tensor(X_test.toarray(), dtype=torch.long)
-            )
-            all_probs = []
-            with torch.no_grad():
-                for i in range(0, len(X_tensor), 512):
-                    batch_x = X_tensor[i:i + 512].to(device)
-                    outputs = forward_pytorch(model, batch_x)
-                    if outputs.shape[-1] == 1:
-                        probs = outputs.squeeze(-1)
-                    else:
-                        probs = torch.softmax(outputs, dim=-1)[:, 1]
-                    all_probs.append(probs.cpu().numpy())
-            proba = np.concatenate(all_probs).ravel()
-            return (proba >= 0.5).astype(int)
-    except Exception as e:
-        print(f"  [WARN] Failed to load/predict PyTorch model {os.path.basename(model_path)}: {e}")
-
-    return None
-
-
-def run_mcnemar(preds_A, preds_B, y_true, name_A, name_B):
-    """Calculates contingency matrix and continuity-corrected McNemar Chi-Square p-value."""
-    if len(preds_A) != len(preds_B) or len(preds_A) != len(y_true):
-        return None
-
-    correct_A = (preds_A == y_true)
-    correct_B = (preds_B == y_true)
-
-    a = int(np.sum(correct_A & correct_B))
-    b = int(np.sum(correct_A & (~correct_B)))
-    c = int(np.sum((~correct_A) & correct_B))
-    d = int(np.sum((~correct_A) & (~correct_B)))
-
-    if (b + c) > 0:
-        stat = float(((abs(b - c) - 1) ** 2) / (b + c))
-        p_val = float(chi2.sf(stat, df=1))
+def mcnemar(pred_a, pred_b, y, name_a, name_b):
+    ca, cb = (pred_a == y), (pred_b == y)
+    a = int(np.sum(ca & cb))
+    b = int(np.sum(ca & ~cb))      # A right, B wrong
+    c = int(np.sum(~ca & cb))      # A wrong, B right
+    d = int(np.sum(~ca & ~cb))
+    if b + c > 0:
+        stat = float((abs(b - c) - 1) ** 2 / (b + c))
+        p = float(chi2.sf(stat, df=1))
     else:
-        stat = 0.0
-        p_val = 1.0
-
-    significant = bool(p_val < 0.05)
-
+        stat, p = 0.0, 1.0
     return {
-        "pair": f"{name_A} vs {name_B}",
-        "accuracy_A": round(float(np.mean(correct_A)), 4),
-        "accuracy_B": round(float(np.mean(correct_B)), 4),
+        "pair": f"{name_a} vs {name_b}",
+        "model_A": name_a,
+        "model_B": name_b,
+        "accuracy_A": round(float(np.mean(ca)), 4),
+        "accuracy_B": round(float(np.mean(cb)), 4),
         "contingency_matrix": {"a": a, "b": b, "c": c, "d": d},
         "statistic": round(stat, 4),
-        "p_value": p_val,
-        "p_value_formatted": f"{p_val:.4e}" if p_val < 0.0001 else f"{p_val:.4f}",
-        "significant_at_005": significant,
-        "conclusion": (
-            "Statistically significant difference detected (p < 0.05)"
-            if significant
-            else "No statistically significant difference detected (p >= 0.05)"
-        ),
+        "p_value": p,
     }
 
 
-def backup_if_needed(json_path):
-    """Preserves pre-existing JSON as *_old.json without overwriting existing backups."""
-    if os.path.exists(json_path):
-        bak_path = json_path.replace(".json", "_old.json")
-        if not os.path.exists(bak_path):
-            shutil.copy2(json_path, bak_path)
-            print(f"[BACKUP] Saved previous JSON to {bak_path}")
+def holm(p_values):
+    """Holm step-down adjusted p-values (same order as the input)."""
+    m = len(p_values)
+    order = np.argsort(p_values)
+    adjusted = np.empty(m)
+    running_max = 0.0
+    for rank, idx in enumerate(order):
+        val = (m - rank) * p_values[idx]
+        running_max = max(running_max, val)
+        adjusted[idx] = min(1.0, running_max)
+    return adjusted
 
 
 def main():
-    target_run_dir = sys.argv[1] if len(sys.argv) > 1 else None
+    if len(sys.argv) < 2 or not os.path.isdir(sys.argv[1]):
+        print("[ERROR] Usage: python mcnemar_test.py <run_dir> [counterpart_run_dir]")
+        sys.exit(1)
 
-    if not target_run_dir or not os.path.exists(target_run_dir):
-        target_run_dir = find_latest_run("DL") or find_latest_run("ML")
+    run_dir = os.path.abspath(sys.argv[1])
+    y, preds = load_run(run_dir)
+    print(f"[INFO] {run_dir}: {len(y)} test emails, {len(preds)} models")
 
-    if not target_run_dir or not os.path.exists(target_run_dir):
-        print("[ERROR] No valid run directory found.")
-        return
+    models = {name: p for name, p in preds.items()}
+    tag = {name: "" for name in models}
 
-    target_run_dir = os.path.abspath(target_run_dir)
-    print(f"\n--- Universal McNemar Significance Testing ---")
-    print(f"Target Run Directory: {target_run_dir}")
+    if len(sys.argv) > 2 and os.path.isdir(sys.argv[2]):
+        cdir = os.path.abspath(sys.argv[2])
+        cy, cpreds = load_run(cdir)
+        if np.array_equal(cy, y):
+            suffix_here = "DL" if f"{os.sep}DL{os.sep}" in run_dir else "ML"
+            suffix_other = "ML" if suffix_here == "DL" else "DL"
+            models = {f"{n} ({suffix_here})": p for n, p in preds.items()}
+            models.update({f"{n} ({suffix_other})": p for n, p in cpreds.items()})
+            print(f"[INFO] Counterpart run added: {cdir}")
+        else:
+            print("[WARN] Counterpart run has different test labels (different split); cross-mode pairs skipped")
 
-    X_test, y_test = load_dataset_from_run(target_run_dir)
-    if X_test is None or y_test is None:
-        print("[ERROR] Could not load test dataset from run directory.")
-        return
+    results = []
+    for (na, pa), (nb, pb) in itertools.combinations(sorted(models.items()), 2):
+        results.append(mcnemar(pa, pb, y, na, nb))
 
-    print(f"Loaded Test Samples: {len(y_test)}")
-
-    models_dir = os.path.join(target_run_dir, "models")
-    if not os.path.exists(models_dir):
-        print(f"[ERROR] Models directory not found: {models_dir}")
-        return
-
-    preds_dir = os.path.join(target_run_dir, "predictions")
-    os.makedirs(preds_dir, exist_ok=True)
-
-    # Evaluate and save predictions (.npy) for all available models in this run
-    model_files = sorted(
-        f for f in os.listdir(models_dir)
-        if f.endswith(('.pt', '.h5', '.pkl', '.joblib'))
-    )
-    model_predictions = {}
-
-    for mf in model_files:
-        mname = os.path.splitext(mf)[0]
-        mpath = os.path.join(models_dir, mf)
-        preds = get_predictions_for_model(mpath, X_test)
-        if preds is not None:
-            model_predictions[mname] = preds
-            pred_save_path = os.path.join(preds_dir, f"{mname}_y_pred.npy")
-            np.save(pred_save_path, preds)
-            acc = float(np.mean(preds == y_test))
-            print(f"  -> Model '{mname:22s}' | Acc: {acc*100:.2f}% | Saved: predictions/{mname}_y_pred.npy")
-
-    if len(model_predictions) < 2:
-        print("[WARN] Need at least 2 models to perform McNemar comparisons.")
-        return
-
-    # Sort models by accuracy descending (tie-breaker: name for determinism)
-    sorted_models = sorted(
-        model_predictions.keys(),
-        key=lambda k: (float(np.mean(model_predictions[k] == y_test)), k),
-        reverse=True,
-    )
-    best_model_name = sorted_models[0]
-    print(f"\nChampion Model: {best_model_name} ({np.mean(model_predictions[best_model_name] == y_test)*100:.2f}%)")
-
-    tests_summary = []
-    tested_pairs = set()
-
-    # 1. Compare Champion vs all other models in the same run
-    for other_name in sorted_models[1:]:
-        t = run_mcnemar(
-            model_predictions[best_model_name],
-            model_predictions[other_name],
-            y_test,
-            best_model_name,
-            other_name,
+    raw = np.array([r["p_value"] for r in results])
+    adj = holm(raw)
+    for r, pa in zip(results, adj):
+        r["p_value_holm"] = float(pa)
+        r["p_value_formatted"] = f"{r['p_value']:.4e}" if r["p_value"] < 1e-4 else f"{r['p_value']:.4f}"
+        r["p_value_holm_formatted"] = f"{pa:.4e}" if pa < 1e-4 else f"{pa:.4f}"
+        r["significant_at_005"] = bool(r["p_value"] < 0.05)          # raw (kept for older scripts)
+        r["significant_after_holm"] = bool(pa < 0.05)
+        r["conclusion"] = (
+            "Significant after Holm correction (p_holm < 0.05)" if r["significant_after_holm"]
+            else "No significant difference after Holm correction (p_holm >= 0.05)"
         )
-        if t:
-            tests_summary.append(t)
-            tested_pairs.add((best_model_name, other_name))
-            print(f"\n[TEST] {t['pair']}")
-            print(f"  -> a={t['contingency_matrix']['a']}, b={t['contingency_matrix']['b']}, c={t['contingency_matrix']['c']}, d={t['contingency_matrix']['d']}")
-            print(f"  -> chi2={t['statistic']} | p={t['p_value_formatted']} | {t['conclusion']}")
 
-    # Explicitly include text_cnn vs bilstm if both exist and were not yet paired
-    if "text_cnn" in model_predictions and "bilstm" in model_predictions:
-        if ("text_cnn", "bilstm") not in tested_pairs and ("bilstm", "text_cnn") not in tested_pairs:
-            t_tb = run_mcnemar(
-                model_predictions["text_cnn"],
-                model_predictions["bilstm"],
-                y_test,
-                "text_cnn",
-                "bilstm",
-            )
-            if t_tb:
-                tests_summary.append(t_tb)
-                print(f"\n[TEST] {t_tb['pair']}")
-                print(f"  -> a={t_tb['contingency_matrix']['a']}, b={t_tb['contingency_matrix']['b']}, c={t_tb['contingency_matrix']['c']}, d={t_tb['contingency_matrix']['d']}")
-                print(f"  -> chi2={t_tb['statistic']} | p={t_tb['p_value_formatted']} | {t_tb['conclusion']}")
+    results.sort(key=lambda r: r["p_value"])
+    n_sig_raw = sum(r["significant_at_005"] for r in results)
+    n_sig_holm = sum(r["significant_after_holm"] for r in results)
+    print(f"[INFO] {len(results)} pairs tested; significant raw: {n_sig_raw}, after Holm: {n_sig_holm}")
 
-    # 2. Cross-mode comparison against the counterpart canonical run's champion
-    is_dl = f"{os.sep}DL{os.sep}" in target_run_dir
-    counterpart_mode = "ML" if is_dl else "DL"
-    run_basename = os.path.basename(target_run_dir)
-
-    counterpart_run = CANONICAL_COUNTERPARTS.get(run_basename)
-    if counterpart_run and os.path.exists(counterpart_run):
-        cX_test, cy_test = load_dataset_from_run(counterpart_run)
-        if cy_test is not None and np.array_equal(cy_test, y_test):
-            c_models_dir = os.path.join(counterpart_run, "models")
-            c_preds_dir = os.path.join(counterpart_run, "predictions")
-            c_model_files = sorted(
-                f for f in os.listdir(c_models_dir)
-                if f.endswith(('.pt', '.h5', '.pkl', '.joblib'))
-            )
-            c_best_name = None
-            c_best_preds = None
-            c_best_acc = -1.0
-
-            for cmf in c_model_files:
-                cmname = os.path.splitext(cmf)[0]
-                cached_pred = os.path.join(c_preds_dir, f"{cmname}_y_pred.npy")
-                if os.path.exists(cached_pred):
-                    cpreds = np.load(cached_pred)
-                else:
-                    cpreds = get_predictions_for_model(os.path.join(c_models_dir, cmf), cX_test)
-                if cpreds is not None and len(cpreds) == len(y_test):
-                    cacc = float(np.mean(cpreds == y_test))
-                    if cacc > c_best_acc:
-                        c_best_acc = cacc
-                        c_best_name = cmname
-                        c_best_preds = cpreds
-
-            if c_best_preds is not None:
-                t_cross = run_mcnemar(
-                    model_predictions[best_model_name],
-                    c_best_preds,
-                    y_test,
-                    f"{best_model_name} ({'DL' if is_dl else 'ML'})",
-                    f"{c_best_name} ({counterpart_mode})",
-                )
-                if t_cross:
-                    tests_summary.append(t_cross)
-                    print(f"\n[CROSS-MODE TEST] {t_cross['pair']}")
-                    print(f"  -> a={t_cross['contingency_matrix']['a']}, b={t_cross['contingency_matrix']['b']}, c={t_cross['contingency_matrix']['c']}, d={t_cross['contingency_matrix']['d']}")
-                    print(f"  -> chi2={t_cross['statistic']} | p={t_cross['p_value_formatted']} | {t_cross['conclusion']}")
-
-    # Save results to target run directory (and preserve backup if needed)
-    run_json = os.path.join(target_run_dir, "mcnemar_test_results.json")
-    backup_if_needed(run_json)
-    with open(run_json, "w", encoding="utf-8") as f:
-        json.dump(tests_summary, f, indent=2, ensure_ascii=False)
-
+    out = os.path.join(run_dir, "mcnemar_test_results.json")
+    with open(out, "w", encoding="utf-8") as f:
+        json.dump(results, f, indent=2, ensure_ascii=False)
     plots_dir = os.path.join(REPO_DIR, "thesis_pipeline", "plots")
     os.makedirs(plots_dir, exist_ok=True)
-    plots_json = os.path.join(plots_dir, "mcnemar_test_results.json")
-    backup_if_needed(plots_json)
-    with open(plots_json, "w", encoding="utf-8") as f:
-        json.dump(tests_summary, f, indent=2, ensure_ascii=False)
-
-    print(f"\n[SUCCESS] McNemar tests saved to {run_json}")
-    print(f"[SUCCESS] Predictions saved in {preds_dir} ({len(model_predictions)} .npy files)")
+    with open(os.path.join(plots_dir, "mcnemar_test_results.json"), "w", encoding="utf-8") as f:
+        json.dump(results, f, indent=2, ensure_ascii=False)
+    print(f"[SUCCESS] Saved {out}")
 
 
 if __name__ == "__main__":
