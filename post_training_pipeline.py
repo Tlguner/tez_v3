@@ -3,7 +3,7 @@
 Post-Training Evaluation & Thesis Metrics Suite
 Automatically triggered after any ML or DL pipeline run completes.
 Executes:
-1. Cross-Dataset Generalization (D1 82.5k <-> D2 18.6k)
+1. (cross-dataset evaluation is run separately, see cross_dataset_eval.py)
 2. McNemar Statistical Significance Testing
 3. Thesis Summary & Comparison Aggregation
 (v3: the five-seed evaluation is done by the training step itself, so multiple_seed_eval.py is no longer run.)
@@ -49,11 +49,11 @@ def main():
         print(f"📂 Run Directory: {target_run_dir}")
     print(f"=======================================================\n")
     
-    # 1. Run Cross-Dataset Evaluation
-    print("📌 [1/3] Running Bidirectional Cross-Dataset Evaluation (D1 <-> D2)...")
-    # TODO v3: make required=True once cross_dataset_eval.py is adapted to the new vectorizer dicts / predictions.
-    run_cmd([py_cmd, "cross_dataset_eval.py"], required=False)
-    
+    # 1. Cross-dataset evaluation needs all four runs (D1-ML, D1-DL, D2-ML, D2-DL), so it is NOT part of the
+    #    per-run suite. Run it once by hand after the four runs are finished:
+    #    python cross_dataset_eval.py --d1-ml <run> --d1-dl <run> --d2-ml <run> --d2-dl <run>
+    print("ℹ️ [1/3] Cross-dataset evaluation is run separately (cross_dataset_eval.py with the four run folders).")
+
     # 2. Run McNemar Statistical Significance Test
     print("\n📌 [2/3] Running McNemar Statistical Significance Test (all pairs, Holm)...")
     cmd_mcnemar = [py_cmd, "mcnemar_test.py"]
