@@ -47,7 +47,7 @@ TRAINING (identical for EVERY model and seed):
 - Record per epoch: train loss, validation loss, validation accuracy. Record the best epoch and the stopping epoch.
 
 RESOURCE MONITORING (MANDATORY):
-- `from resource_monitor import ResourceMonitor`. For EVERY (model, seed) run: `monitor = ResourceMonitor()`, `monitor.start()` before training, `metrics = monitor.stop()` after training (stop() returns the dictionary; do NOT call get_metrics()). Measure `time_s` of training. Call `torch.cuda.reset_peak_memory_stats()` before training and record `peak_vram_mb = torch.cuda.max_memory_allocated()/1024**2` after training.
+- `from resource_monitor import ResourceMonitor`. For EVERY (model, seed) run: `monitor = ResourceMonitor()`, `monitor.start()` before training, `metrics = monitor.stop()` after training (stop() returns the dictionary; do NOT call get_metrics()). Measure `time_s` of training. Call `torch.cuda.reset_peak_memory_stats()` before training and record `peak_vram_mb = torch.cuda.max_memory_allocated()/1024**2` after training. `ResourceMonitor.stop()` does NOT return the elapsed time: measure `time_s` yourself with `t0 = time.perf_counter()` right before the fit/training and `time_s = round(time.perf_counter() - t0, 4)` right after it (fit/training only, not prediction). Never write 0.0 as a placeholder; `time_s` must be the real measured value. Fast models can finish before the monitor takes its first sample; that is acceptable, do not fake CPU/RAM values.
 
 EVALUATION (test set, after training, for every (model, seed)):
 - Use `model.eval()` and `torch.no_grad()` and process the test set in batches of 512 (never one big forward pass). `proba` = the model output, `pred = (proba >= 0.5)`. Compute accuracy, precision, recall, f1 with sklearn.

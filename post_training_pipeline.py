@@ -66,7 +66,9 @@ def main():
     cmd_summary = [py_cmd, "generate_thesis_summary.py"]
     if target_run_dir:
         cmd_summary.append(target_run_dir)
-    run_cmd(cmd_summary)
+    # TODO v3: generate_thesis_summary.py still assumes that BOTH an ML and a DL run exist (it writes into
+    # thesis_pipeline/DL/latest). It will be rewritten once the runs exist; until then a failure is only a warning.
+    run_cmd(cmd_summary, required=False)
 
     # If specific run_dir is provided, sync all generated artifacts into it
     plots_dir = "thesis_pipeline/plots"

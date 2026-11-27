@@ -35,7 +35,7 @@ MODELS (8), trained on the FULL training set with the loaded parameters:
 - SGDClassifier needs predict_proba only if it is used in a soft vote; it is not a member here.
 
 RESOURCE MONITORING (MANDATORY):
-- `from resource_monitor import ResourceMonitor`. For EVERY (model, seed) fit: `monitor = ResourceMonitor()`, `monitor.start()` before fitting, `metrics = monitor.stop()` after fitting (stop() returns the dictionary; do NOT call get_metrics()). Measure `time_s` of the fit.
+- `from resource_monitor import ResourceMonitor`. For EVERY (model, seed) fit: `monitor = ResourceMonitor()`, `monitor.start()` before fitting, `metrics = monitor.stop()` after fitting (stop() returns the dictionary; do NOT call get_metrics()). Measure `time_s` of the fit. `ResourceMonitor.stop()` does NOT return the elapsed time: measure `time_s` yourself with `t0 = time.perf_counter()` right before the fit/training and `time_s = round(time.perf_counter() - t0, 4)` right after it (fit/training only, not prediction). Never write 0.0 as a placeholder; `time_s` must be the real measured value. Fast models can finish before the monitor takes its first sample; that is acceptable, do not fake CPU/RAM values.
 
 PER (MODEL, SEED) OUTPUTS:
 - Predict on the test set: `pred = model.predict(X_test)` and the positive-class score `proba` (predict_proba[:, 1]; for LinearSVC and SGDClassifier without predict_proba use decision_function). Compute accuracy, precision, recall, f1 (average='binary').
