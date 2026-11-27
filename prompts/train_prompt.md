@@ -29,7 +29,7 @@ MODELS (8), trained on the FULL training set with the loaded parameters:
   4. RandomForestClassifier (n_estimators, max_depth, min_samples_split)
   5. LinearSVC (C)
   6. SGDClassifier (alpha, loss)
-  7. VotingClassifier (hybrid ensemble). Its members are FIXED in advance and must not be chosen from results: soft voting over LogisticRegression, RandomForestClassifier and `CalibratedClassifierCV(LinearSVC(...), method='sigmoid', cv=3)`, each with its own tuned parameters. Name the members in the description as "LogisticRegression + RandomForestClassifier + LinearSVC".
+  7. VotingClassifier (hybrid ensemble). Import exactly: `from sklearn.calibration import CalibratedClassifierCV` (the module is `sklearn.calibration`, NOT `sklearn.calibrated`) and `from sklearn.ensemble import VotingClassifier, RandomForestClassifier, HistGradientBoostingClassifier`. Its members are FIXED in advance and must not be chosen from results: soft voting over LogisticRegression, RandomForestClassifier and `CalibratedClassifierCV(LinearSVC(...), method='sigmoid', cv=3)`, each with its own tuned parameters. Name the members in the description as "LogisticRegression + RandomForestClassifier + LinearSVC".
   8. auto_model (HistGradientBoostingClassifier: learning_rate, max_iter, max_depth). It does NOT support sparse input: convert with `.toarray()` ONLY for its fit and predict steps.
 - `n_jobs`: never pass it to HistGradientBoostingClassifier, LinearSVC, MultinomialNB, GaussianNB. Pass it only to RandomForestClassifier, LogisticRegression, SGDClassifier, VotingClassifier.
 - SGDClassifier needs predict_proba only if it is used in a soft vote; it is not a member here.

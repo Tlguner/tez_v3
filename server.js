@@ -32,7 +32,10 @@ function applyPatchToFile(filePath, patchText) {
 
 // --- Gemini bağlantısı (.env içinde GEMINI_API_KEY olmalı) ---
 const genAI = new GoogleGenerativeAI(process.env.GEMINI_API_KEY);
-const model = genAI.getGenerativeModel({ model: "gemini-2.5-flash" });
+// Model used ONLY for self-healing (patching / rewriting a crashed script). Override in .env with GEMINI_HEAL_MODEL.
+const HEAL_MODEL = process.env.GEMINI_HEAL_MODEL || "gemini-2.5-flash";
+console.error(`🩹 Self-healing model: ${HEAL_MODEL}`);
+const model = genAI.getGenerativeModel({ model: HEAL_MODEL });
 
 async function generateContentWithRetry(model, prompt, retries = 10, delayMs = 5000) {
   for (let attempt = 1; attempt <= retries; attempt++) {
@@ -138,7 +141,13 @@ async function runPythonSelfHealing(pythonCmd, args, scriptPath, mode = "Auto") 
         // LEVEL 1 — PATCH MODE
         console.error("🔧 Healing Level 1: Generating small unified patch...");
         const prompt = `Python script crashed with:\n${errorText}\n\nTASK:\n- Fix the script using a SMALL unified diff patch.\n- NO full rewrite.\n- Return ONLY the patch text.\n- NO markdown fences.\n\nScript content:\n${fsSync.readFileSync(scriptPath, "utf8")}`;
-        const res = await generateContentWithRetry(model, prompt);
+        let res;
+        try {
+          res = await generateContentWithRetry(model, prompt);
+        } catch (apiErr) {
+          console.error("❌ Self-healing API call failed:", apiErr.message);
+          return { ok: false, error: `Script crashed and the self-healing API call (${HEAL_MODEL}) failed: ${apiErr.message}. Original error: ${errorText.slice(0, 400)}` };
+        }
         let patch = res.response?.text()?.trim() || "";
         const fenced = patch.match(/```(?:diff)?\n([\s\S]*?)```/i);
         if (fenced) patch = fenced[1];
@@ -153,7 +162,13 @@ async function runPythonSelfHealing(pythonCmd, args, scriptPath, mode = "Auto") 
         // LEVEL 2 — FULL REWRITE MODE
         console.error("🔥 Healing Level 2: Performing FULL script rewrite...");
         const rewritePrompt = `Rewrite the ENTIRE Python script so that it fixes the error:\n${errorText}\n\nRULES:\n- Output ONLY Python code (NO MARKDOWN).\n- KEEP original behaviour.\n- Keep dataset path unchanged.\n- Ensure JSON printing at end.\n\nOriginal script:\n${fsSync.readFileSync(scriptPath, "utf8")}`;
-        const res = await generateContentWithRetry(model, rewritePrompt);
+        let res;
+        try {
+          res = await generateContentWithRetry(model, rewritePrompt);
+        } catch (apiErr) {
+          console.error("❌ Self-healing API call failed:", apiErr.message);
+          return { ok: false, error: `Script crashed and the self-healing API call (${HEAL_MODEL}) failed: ${apiErr.message}. Original error: ${errorText.slice(0, 400)}` };
+        }
         let newScript = res.response?.text()?.trim() || "";
         const fenced = newScript.match(/```(?:python)?\n([\s\S]*?)```/i);
         if (fenced) newScript = fenced[1];
