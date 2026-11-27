@@ -5,39 +5,39 @@ Labels (y_train) are located at: '${labels_npy_path}'
 
 TASK:
 - Write a Python script to optimize hyperparameters for multiple classifiers using Optuna.
-- Load X_train using scipy.sparse.load_npz. Keep it as a sparse matrix throughout the entire process. DO NOT convert to dense arrays to prevent OOM/high memory usage.
-- Load y_train using np.load.
-- Flatten label array using `y_train = np.ravel(y_train).astype(int)`.
+- At the very top set SEED = 42 and call random.seed(SEED) and numpy.random.seed(SEED).
+- Load X_train using scipy.sparse.load_npz. Keep it as a sparse matrix throughout the entire process, except where a model explicitly requires dense input (see below). Load y_train using np.load and flatten it with `y_train = np.ravel(y_train).astype(int)`.
+- This script must NEVER load or use any test data.
 
 WARNINGS & LOGGING:
-- Import `warnings` and run `warnings.filterwarnings("ignore")` at the very beginning of the script to suppress scikit-learn warnings (like solver convergence or n_jobs warnings) and keep logs clean.
-- Use `optuna.logging.set_verbosity(optuna.logging.WARNING)` to suppress verbose trial logs.
+- Import `warnings` and run `warnings.filterwarnings("ignore")` at the very beginning of the script.
+- Use `optuna.logging.set_verbosity(optuna.logging.WARNING)`.
 
-SPEED OPTIMIZATION FOR CPU TUNING (CRITICAL):
-- Because training runs on CPU and the dataset is large (65k+ rows with 5000+ features), running 25 trials with 5-fold cross-validation on the full training set will take a very long time.
-- To make tuning fast, perform the Optuna search using a stratified 20% random sample of X_train and y_train (use `train_test_split(..., train_size=0.2, stratify=y_train, random_state=42)`).
-- This 20% sample is ONLY used inside the Optuna objective function.
+TUNING DATA:
+- Perform the Optuna search on a stratified 20% sample of X_train and y_train: `train_test_split(..., train_size=0.2, stratify=y_train, random_state=42)`. This sample is ONLY used inside the Optuna objective function.
 
-HYPERPARAMETER OPTIMIZATION (OPTUNA - MANDATORY):
-- Optimize parameters for ALL of the following classifiers using the 20% stratified sample:
-  1. **LogisticRegression**: Optimize `C` (suggest_float with log=True: 1e-4 to 10) and `solver` (choice: `liblinear`, `lbfgs`).
-  2. **MultinomialNB**: Optimize `alpha` (suggest_float with log=True: 1e-3 to 10).
-  3. **GaussianNB**: Optimize `var_smoothing` (suggest_float with log=True: 1e-12 to 1e-6). CRITICAL: GaussianNB does NOT support sparse matrices. Convert the sparse fold matrices to dense using `.toarray()` ONLY for GaussianNB's fit and predict steps inside its objective function.
-  4. **RandomForestClassifier**: Optimize `n_estimators` (int: 50 to 200), `max_depth` (int: 5 to 30 or None), and `min_samples_split` (int: 2 to 10).
-  5. **LinearSVC**: Optimize `C` (suggest_float with log=True: 1e-4 to 10).
-  6. **SGDClassifier**: Optimize `alpha` (suggest_float with log=True: 1e-6 to 1e-1) and `loss` (choice: `hinge`, `modified_huber`).
-  7. **auto_model** (HistGradientBoostingClassifier): Optimize `learning_rate` (log=True: 1e-3 to 1e-1), `max_iter` (int: 50 to 150), and `max_depth` (int: 3 to 8).
-  
-- For each model, run exactly 25 trials using 5-fold cross-validation (`cross_val_score` with `scoring='accuracy'`) inside the Optuna objective function to maximize mean cross-validation accuracy.
-- Implement pruning using `optuna.pruners.HyperbandPruner()` to prune unpromising trials early.
-- Initialize the study sampler with a seed: `sampler = optuna.samplers.TPESampler(seed=42)`.
-- Note: In Optuna, do NOT use `study.pruned_trials`. To count pruned trials, use `len([t for t in study.trials if t.state == optuna.trial.TrialState.PRUNED])`.
-- Note: HistGradientBoostingClassifier and LinearSVC do NOT support the `n_jobs` parameter. Never pass `n_jobs` to them. Pass `n_jobs` only to estimators that natively support it (like RandomForestClassifier, LogisticRegression, SGDClassifier) to speed up training.
-- Note: Since HistGradientBoostingClassifier does not support sparse matrices natively, you MUST convert the sparse fold matrices to dense using `.toarray()` ONLY for the HistGradientBoostingClassifier's fit and predict steps inside its objective function (e.g., `X_train_fold.toarray()`). This is safe because the 20% sample size is small enough to avoid memory issues.
+OBJECTIVE (identical protocol for EVERY model):
+- Write the cross-validation as an explicit loop over `StratifiedKFold(n_splits=5, shuffle=True, random_state=42)`; do NOT use cross_val_score.
+- For each fold: fit on the fold-train part, predict the fold-validation part, compute accuracy. After each fold call `trial.report(mean_accuracy_so_far, step=fold_index)` and then `if trial.should_prune(): raise optuna.TrialPruned()`.
+- The objective returns the mean 5-fold accuracy; every study uses direction='maximize'.
+- Every estimator that accepts `random_state` MUST be created with random_state=42.
+- Use `sampler = optuna.samplers.TPESampler(seed=42)` and `pruner = optuna.pruners.HyperbandPruner()` for every study.
+- Run exactly 25 trials per model for EVERY model in the list below (no model may get a different budget).
+- To count pruned trials use `len([t for t in study.trials if t.state == optuna.trial.TrialState.PRUNED])`. Do NOT use `study.pruned_trials`.
+- HistGradientBoostingClassifier and LinearSVC do NOT support `n_jobs`; never pass it to them. Pass `n_jobs` only to estimators that support it (RandomForestClassifier, LogisticRegression, SGDClassifier).
+
+HYPERPARAMETER SEARCH SPACES (models):
+  1. **LogisticRegression**: `C` (suggest_float log=True: 1e-4 to 10), `solver` (choice: `liblinear`, `lbfgs`).
+  2. **MultinomialNB**: `alpha` (log=True: 1e-3 to 10).
+  3. **GaussianNB**: `var_smoothing` (log=True: 1e-12 to 1e-6). GaussianNB does NOT support sparse matrices: convert the fold matrices with `.toarray()` ONLY for its fit and predict inside its objective.
+  4. **RandomForestClassifier**: `n_estimators` (int 50 to 200), `max_depth` (int 5 to 30 or None), `min_samples_split` (int 2 to 10).
+  5. **LinearSVC**: `C` (log=True: 1e-4 to 10).
+  6. **SGDClassifier**: `alpha` (log=True: 1e-6 to 1e-1), `loss` (choice: `hinge`, `modified_huber`).
+  7. **auto_model** (HistGradientBoostingClassifier): `learning_rate` (log=True: 1e-3 to 1e-1), `max_iter` (int 50 to 150), `max_depth` (int 3 to 8). It does not support sparse input: convert the fold matrices with `.toarray()` ONLY for its fit and predict inside its objective.
 
 SAVING PARAMS:
-- Save the dictionary of best parameters for all 7 models to a JSON file at: '${best_params_json_path}'
-- Format of saved JSON should match:
+- Save the dictionary of best parameters for ALL models to a JSON file at: '${best_params_json_path}'
+- Format:
 {
   "LogisticRegression": {"C": 0.5, "solver": "liblinear"},
   "MultinomialNB": {"alpha": 0.1},
@@ -57,8 +57,9 @@ OUTPUT:
     "total_trials": 175,
     "pruned_trials": 12,
     "optimization_time_seconds": 120.5
-  }
+  },
+  "per_model": {"LogisticRegression": {"trials": 25, "pruned": 3, "best_cv_accuracy": 0.97, "seconds": 10.2}}
 }
 <<<JSON_END>>>
-- Replace the values above with your actual calculated metrics and statistics.
+- Replace the values above with your actual calculated values; include EVERY tuned model in "per_model".
 - DO NOT output any explanation or markdown code fences other than ```python.
