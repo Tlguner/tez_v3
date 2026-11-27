@@ -5,8 +5,8 @@ Automatically triggered after any ML or DL pipeline run completes.
 Executes:
 1. Cross-Dataset Generalization (D1 82.5k <-> D2 18.6k)
 2. McNemar Statistical Significance Testing
-3. Multiple Random Seeds Stability Validation
-4. Thesis Summary & Comparison Aggregation
+3. Thesis Summary & Comparison Aggregation
+(v3: the five-seed evaluation is done by the training step itself, so multiple_seed_eval.py is no longer run.)
 
 Saves ALL outputs directly into the current run directory (runDir) and latest directory.
 """
@@ -26,12 +26,18 @@ if hasattr(sys.stderr, 'buffer'):
 
 py_cmd = sys.executable
 
-def run_cmd(cmd_list):
+FAILED_STEPS = []
+
+def run_cmd(cmd_list, required=True):
+    """Runs a step. A failed REQUIRED step is recorded and the suite exits with an error at the end,
+    so a half-finished evaluation can never look like a successful one."""
     try:
         res = subprocess.run(cmd_list, check=True, capture_output=True, text=True, encoding='utf-8')
         print(res.stdout)
     except subprocess.CalledProcessError as e:
-        print(f"[WARN] Step failed: {e.cmd}\n{e.stderr}")
+        print(f"[{'ERROR' if required else 'WARN'}] Step failed: {e.cmd}\n{e.stdout}\n{e.stderr}")
+        if required:
+            FAILED_STEPS.append(" ".join(str(c) for c in e.cmd))
 
 def main():
     target_run_dir = sys.argv[1] if len(sys.argv) > 1 else None
@@ -44,25 +50,19 @@ def main():
     print(f"=======================================================\n")
     
     # 1. Run Cross-Dataset Evaluation
-    print("📌 [1/4] Running Bidirectional Cross-Dataset Evaluation (D1 <-> D2)...")
-    run_cmd([py_cmd, "cross_dataset_eval.py"])
+    print("📌 [1/3] Running Bidirectional Cross-Dataset Evaluation (D1 <-> D2)...")
+    # TODO v3: make required=True once cross_dataset_eval.py is adapted to the new vectorizer dicts / predictions.
+    run_cmd([py_cmd, "cross_dataset_eval.py"], required=False)
     
     # 2. Run McNemar Statistical Significance Test
-    print("\n📌 [2/4] Running McNemar Statistical Significance Test...")
+    print("\n📌 [2/3] Running McNemar Statistical Significance Test (all pairs, Holm)...")
     cmd_mcnemar = [py_cmd, "mcnemar_test.py"]
     if target_run_dir:
         cmd_mcnemar.append(target_run_dir)
     run_cmd(cmd_mcnemar)
     
-    # 3. Run Multiple Random Seeds Stability Evaluation
-    print("\n📌 [3/4] Running Multiple Random Seeds Stability Evaluation (5 Seeds)...")
-    cmd_seeds = [py_cmd, "multiple_seed_eval.py"]
-    if target_run_dir:
-        cmd_seeds.append(target_run_dir)
-    run_cmd(cmd_seeds)
-
     # 4. Generate Master Summary & Plot
-    print("\n📌 [4/4] Generating Master Thesis Summary & Comparison Charts...")
+    print("\n📌 [3/3] Generating Master Thesis Summary & Comparison Charts...")
     cmd_summary = [py_cmd, "generate_thesis_summary.py"]
     if target_run_dir:
         cmd_summary.append(target_run_dir)
@@ -75,8 +75,6 @@ def main():
         artifacts = [
             "cross_dataset_results.json",
             "mcnemar_test_results.json",
-            "seed_stability_results.json",
-            "seed_stability_comparison.png",
             "distilbert_baseline_results.json",
             "complete_thesis_summary.json",
             "external_vs_autonomous_comparison.png"
@@ -87,6 +85,11 @@ def main():
                 shutil.copy(src, os.path.join(target_run_dir, art))
                 print(f"  -> Synced: {art}")
 
+    if FAILED_STEPS:
+        print("\n❌ [POST-TRAINING SUITE FAILED] Required steps failed:")
+        for s in FAILED_STEPS:
+            print(f"   - {s}")
+        sys.exit(1)
     print("\n✅ [POST-TRAINING SUITE COMPLETE] All evaluation metrics & plots updated!\n")
 
 if __name__ == "__main__":
