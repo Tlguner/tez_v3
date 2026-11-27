@@ -9,6 +9,7 @@ import fs from "fs/promises";
 import path from "path";
 import { fileURLToPath } from "url";
 import { execSync } from "child_process";
+import crypto from "crypto";
 
 const GLOBAL_TIMEOUT_MS = 48 * 60 * 60 * 1000; // 48 Hours (172800000 ms)
 
@@ -587,10 +588,49 @@ async function runModularPipeline(datasetPath, pipelineMode = "ML") {
       "-" +
       String(now.getSeconds()).padStart(2, "0");
 
-    const runName = `run_${timestamp}`;
+    // v3: the folder name says which dataset and mode it is: run_D1_ML_2026-11-28_01-05-33
+    const dsBase = path.basename(dsPath).replace(/\.[^.]+$/, "");
+    const dsTag = (/^(D\d+)/i.exec(dsBase)?.[1] || dsBase).replace(/[^A-Za-z0-9]/g, "").toUpperCase();
+    const runName = `run_${dsTag}_${pipelineMode}_${timestamp}`;
     runDir = path.join(baseDir, "runs", runName);
     await fs.mkdir(runDir, { recursive: true });
     await saveState(runDir, state);
+
+    // v3: record what this run is made of (prompts, spec, data hash, code version, model)
+    try {
+      await fs.cp(path.join(__dirname, "prompts"), path.join(runDir, "prompts_used"), { recursive: true });
+      await fs.copyFile(path.join(__dirname, "SPEC.md"), path.join(runDir, "SPEC_used.md")).catch(() => {});
+      const dsAbs = path.resolve(dsPath);
+      const dsHash = crypto.createHash("md5").update(await fs.readFile(dsAbs)).digest("hex");
+      let gitCommit = "unknown";
+      let gitDirty = "unknown";
+      try {
+        gitCommit = execSync("git rev-parse HEAD", { cwd: __dirname }).toString().trim();
+        gitDirty = execSync("git status --porcelain", { cwd: __dirname }).toString().trim().length > 0;
+      } catch {}
+      await fs.writeFile(
+        path.join(runDir, "manifest.json"),
+        JSON.stringify(
+          {
+            run: runName,
+            started: new Date().toISOString(),
+            mode: pipelineMode,
+            dataset_path: dsPath,
+            dataset_md5: dsHash,
+            agent_model: PRIMARY_MODEL,
+            git_commit: gitCommit,
+            git_uncommitted_changes: gitDirty,
+            node: process.version,
+            python: process.env.PYTHON_PATH || "python",
+          },
+          null,
+          2,
+        ),
+        "utf8",
+      );
+    } catch (e) {
+      console.warn("⚠️ Manifest could not be written:", e.message);
+    }
   }
 
   const modelsDir = path.join(runDir, "models").replace(/\\/g, "/");
@@ -664,7 +704,7 @@ async function runModularPipeline(datasetPath, pipelineMode = "ML") {
     const cleanOpRes = await mcp.callTool(
       {
         name: "clean_dataset_tool",
-        arguments: { code: cleanGen.text },
+        arguments: { code: cleanGen.text, archive_path: path.join(runDir, "scripts", "01_clean.py") },
       },
       undefined,
       { timeout: GLOBAL_TIMEOUT_MS },
@@ -740,7 +780,7 @@ async function runModularPipeline(datasetPath, pipelineMode = "ML") {
     const featureOpRes = await mcp.callTool(
       {
         name: "extract_features_tool",
-        arguments: { code: featureGen.text },
+        arguments: { code: featureGen.text, archive_path: path.join(runDir, "scripts", "02_features.py") },
       },
       undefined,
       { timeout: GLOBAL_TIMEOUT_MS },
@@ -802,7 +842,7 @@ async function runModularPipeline(datasetPath, pipelineMode = "ML") {
     const tuneOpRes = await mcp.callTool(
       {
         name: "train_models_tool",
-        arguments: { code: tuneGen.text },
+        arguments: { code: tuneGen.text, archive_path: path.join(runDir, "scripts", "03_tune.py") },
       },
       undefined,
       { timeout: GLOBAL_TIMEOUT_MS },
@@ -868,7 +908,7 @@ async function runModularPipeline(datasetPath, pipelineMode = "ML") {
     const trainOpRes = await mcp.callTool(
       {
         name: "train_models_tool",
-        arguments: { code: trainGen.text },
+        arguments: { code: trainGen.text, archive_path: path.join(runDir, "scripts", "04_train.py") },
       },
       undefined,
       { timeout: GLOBAL_TIMEOUT_MS },
@@ -964,7 +1004,7 @@ async function runModularPipeline(datasetPath, pipelineMode = "ML") {
     const evalOpRes = await mcp.callTool(
       {
         name: "evaluate_and_plot_tool",
-        arguments: { code: evalGen.text },
+        arguments: { code: evalGen.text, archive_path: path.join(runDir, "scripts", "05_eval.py") },
       },
       undefined,
       { timeout: GLOBAL_TIMEOUT_MS },
@@ -1019,7 +1059,7 @@ async function runModularPipeline(datasetPath, pipelineMode = "ML") {
     const vizOpRes = await mcp.callTool(
       {
         name: "evaluate_and_plot_tool",
-        arguments: { code: vizCode },
+        arguments: { code: vizCode, archive_path: path.join(runDir, "scripts", "06_viz.py") },
       },
       undefined,
       { timeout: GLOBAL_TIMEOUT_MS },
@@ -1089,6 +1129,21 @@ async function runModularPipeline(datasetPath, pipelineMode = "ML") {
     console.log("✅ 'latest/' başarıyla güncellendi.");
   } catch (copyErr) {
     console.warn("⚠️ Kopyalama işlemi sırasında uyarı:", copyErr.message);
+  }
+
+  // v3: add the MD5 of every archived script to the manifest
+  try {
+    const manifestPath = path.join(runDir, "manifest.json");
+    const manifest = JSON.parse(await fs.readFile(manifestPath, "utf8"));
+    manifest.scripts = {};
+    const scriptsDir = path.join(runDir, "scripts");
+    for (const f of (await fs.readdir(scriptsDir).catch(() => [])).sort()) {
+      manifest.scripts[f] = crypto.createHash("md5").update(await fs.readFile(path.join(scriptsDir, f))).digest("hex");
+    }
+    manifest.finished = new Date().toISOString();
+    await fs.writeFile(manifestPath, JSON.stringify(manifest, null, 2), "utf8");
+  } catch (e) {
+    console.warn("⚠️ Manifest update failed:", e.message);
   }
 
   // Calculate total execution time

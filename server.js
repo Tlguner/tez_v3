@@ -86,6 +86,22 @@ function logHealingEvent(event) {
   }
 }
 
+// v3: keep the script that was actually executed (the agent's code is part of the experiment record)
+async function archiveScript(scriptPath, originalCode, archivePath) {
+  if (!archivePath) return;
+  try {
+    await fs.mkdir(path.dirname(archivePath), { recursive: true });
+    await fs.writeFile(archivePath, originalCode, "utf8"); // exactly as generated
+    const finalCode = await fs.readFile(scriptPath, "utf8").catch(() => originalCode);
+    if (finalCode !== originalCode) {
+      // self-healing changed it: keep the version that finally ran next to the original
+      await fs.writeFile(archivePath.replace(/\.py$/, "_healed.py"), finalCode, "utf8");
+    }
+  } catch (e) {
+    console.error("⚠️ Script archive failed:", e.message);
+  }
+}
+
 async function runPythonSelfHealing(pythonCmd, args, scriptPath, mode = "Auto") {
   let attempt = 1;
   const maxAttempts = 3; // Allows running the patched code and trying multiple self-healing loops if needed
@@ -692,9 +708,10 @@ server.tool(
   "LLM tarafından yazılan veri temizleme kodunu güvenli ve self-healing ile çalıştırır",
   {
     code: z.string(),
+    archive_path: z.string().optional(),
   },
   { title: "Dynamic Dataset Cleaner" },
-  async ({ code }) => {
+  async ({ code, archive_path }) => {
     console.error("🧹 clean_dataset_tool çalıştırılıyor...");
     let pythonCode = code.trim();
     const fenced = pythonCode.match(/```(?:python)?\n([\s\S]*?)```/i);
@@ -705,6 +722,7 @@ server.tool(
     await fs.writeFile(scriptPath, pythonCode, "utf8");
 
     const heal = await runPythonSelfHealing(PY, [scriptPath], scriptPath, "Dataset Clean");
+    await archiveScript(scriptPath, pythonCode, archive_path);
     await fs.unlink(scriptPath).catch(() => {});
 
     if (!heal.ok) {
@@ -727,9 +745,10 @@ server.tool(
   "LLM tarafından yazılan NLP özellik çıkarma kodunu self-healing ile çalıştırır",
   {
     code: z.string(),
+    archive_path: z.string().optional(),
   },
   { title: "Dynamic Feature Extractor" },
-  async ({ code }) => {
+  async ({ code, archive_path }) => {
     console.error("🧬 extract_features_tool çalıştırılıyor...");
     let pythonCode = code.trim();
     const fenced = pythonCode.match(/```(?:python)?\n([\s\S]*?)```/i);
@@ -740,6 +759,7 @@ server.tool(
     await fs.writeFile(scriptPath, pythonCode, "utf8");
 
     const heal = await runPythonSelfHealing(PY, [scriptPath], scriptPath, "Feature Extraction");
+    await archiveScript(scriptPath, pythonCode, archive_path);
     await fs.unlink(scriptPath).catch(() => {});
 
     if (!heal.ok) {
@@ -762,9 +782,10 @@ server.tool(
   "LLM tarafından yazılan ML-Hybrid Ensemble ve AutoML modellerini eğitir",
   {
     code: z.string(),
+    archive_path: z.string().optional(),
   },
   { title: "Dynamic Model Trainer" },
-  async ({ code }) => {
+  async ({ code, archive_path }) => {
     console.error("🏋️ train_models_tool çalıştırılıyor...");
     let pythonCode = code.trim();
     const fenced = pythonCode.match(/```(?:python)?\n([\s\S]*?)```/i);
@@ -775,6 +796,7 @@ server.tool(
     await fs.writeFile(scriptPath, pythonCode, "utf8");
 
     const heal = await runPythonSelfHealing(PY, [scriptPath], scriptPath, "Model Training");
+    await archiveScript(scriptPath, pythonCode, archive_path);
     await fs.unlink(scriptPath).catch(() => {});
 
     if (!heal.ok) {
@@ -797,9 +819,10 @@ server.tool(
   "Eğitilen modellerin ROC, Confusion Matrix grafiklerini çizer ve karşılaştırır",
   {
     code: z.string(),
+    archive_path: z.string().optional(),
   },
   { title: "Dynamic Model Evaluator & Plotter" },
-  async ({ code }) => {
+  async ({ code, archive_path }) => {
     console.error("📊 evaluate_and_plot_tool çalıştırılıyor...");
     let pythonCode = code.trim();
     const fenced = pythonCode.match(/```(?:python)?\n([\s\S]*?)```/i);
@@ -810,6 +833,7 @@ server.tool(
     await fs.writeFile(scriptPath, pythonCode, "utf8");
 
     const heal = await runPythonSelfHealing(PY, [scriptPath], scriptPath, "Evaluation & Plots");
+    await archiveScript(scriptPath, pythonCode, archive_path);
     await fs.unlink(scriptPath).catch(() => {});
 
     if (!heal.ok) {
