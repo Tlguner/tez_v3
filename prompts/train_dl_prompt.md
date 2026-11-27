@@ -1,16 +1,16 @@
 You are an expert deep learning engineer using PyTorch and CUDA GPU acceleration.
 The dataset has already been preprocessed, tokenized, and padded.
-Features (X_train, X_test) are located at:
+Features are located at:
 - Train: '${features_npy_path}'
 - Test: '${test_features_path}'
-Labels (y_train, y_test) are located at:
+Labels are located at:
 - Train: '${labels_npy_path}'
 - Test: '${test_labels_path}'
 Tokenizer is saved at: '${vectorizer_pkl_path}'
 Best hyperparameters are saved as a JSON file at: '${best_params_json_path}'
 
 TASK:
-- Write a Python script using **PyTorch** with **NATIVE CUDA GPU ACCELERATION** to train multiple optimized Deep Learning models (LSTM, BiLSTM, GRU, 1D CNN, Hybrid CNN+Dense, TextCNN, Stacked LSTM, CNN-LSTM, auto_model) using the pre-tuned hyperparameters.
+- Write a Python script using **PyTorch** with CUDA to train 9 deep learning models (lstm, bilstm, gru, cnn, hybrid, text_cnn, stacked_lstm, cnn_lstm, auto_model) with the pre-tuned hyperparameters, once for EACH seed in SEEDS = [42, 43, 44, 45, 46].
 
 MANDATORY GPU ACCELERATION FOR RTX 5070:
 ```python
@@ -25,109 +25,57 @@ print(f"[INFO] Using device: {device} - {torch.cuda.get_device_name(0) if torch.
 
 CRITICAL FOR WINDOWS MULTIPROCESSING:
 - Always wrap script execution inside `if __name__ == '__main__':`.
-- In PyTorch `DataLoader(..., num_workers=0, pin_memory=True)` ALWAYS set `num_workers=0` to prevent Windows deadlocks.
+- In `DataLoader(..., num_workers=0, pin_memory=True)` ALWAYS set `num_workers=0`.
 
-CRITICAL MODEL SERIALIZATION RULE:
-- At the START of your script, write a helper Python module file named `auto_DL_models.py` (in the current directory) containing all PyTorch `nn.Module` class definitions (`LSTMModel`, `BiLSTMModel`, `GRUModel`, `CNNModel`, `HybridModel`, `TextCNNModel`, `StackedLSTMModel`, `CNNLSTMModel`, `AutoModel`).
-- Also import `auto_DL_models` in your script: `from auto_DL_models import *`.
-- This ensures that `torch.save(model, path)` can be unpickled by ANY script (including evaluation and visualization scripts) without `AttributeError`.
+ARCHITECTURES (WRITTEN BY THE TUNING STEP OF THIS RUN, IMPORT THEM):
+- The tuning script of this run already wrote the architectures to `auto_DL_models.py` in the current directory. IMPORT them: `from auto_DL_models import LSTMModel, BiLSTMModel, GRUModel, CNNModel, HybridModel, TextCNNModel, StackedLSTMModel, CNNLSTMModel, AutoModel`.
+- If the file does not exist or a class is missing, STOP with an error. Do NOT rewrite or redefine the classes here: the tuned model and the trained model must be identical. Compute the MD5 of the file and report it in the output JSON. Copy the file into '${models_dir}' with `shutil.copy` so that evaluation scripts can find it.
+- Constructors (always vocab_size=15000, embed_dim=128): LSTMModel/BiLSTMModel/GRUModel/StackedLSTMModel(units, dropout_rate); CNNModel(filters, kernel_size, dropout_rate=0.2); HybridModel(filters, units, dropout_rate); TextCNNModel(filters, dropout_rate); CNNLSTMModel(filters, units, dropout_rate=0.2); AutoModel(units, dropout_rate, num_heads). Read each model's parameters from '${best_params_json_path}' (keys: lstm, bilstm, gru, cnn, hybrid, text_cnn, stacked_lstm, cnn_lstm, auto_model). If a file or key is missing, or a class does not accept a parameter, STOP with an error. No defaults.
 
-PYTORCH MODEL ARCHITECTURE SPECIFICATIONS (nn.Module):
-- Vocabulary size: 15000, max sequence length: 400.
-- All models output a single logit/sigmoid value representing phishing probability:
-  - LSTM: `nn.Embedding(15000, embed_dim)` -> `nn.LSTM(embed_dim, units, batch_first=True, dropout=dropout_rate)` -> `nn.Linear(units, 1)` -> `nn.Sigmoid()`
-  - BiLSTM: `nn.Embedding` -> `nn.LSTM(..., bidirectional=True)` -> `nn.Linear(units*2, 1)` -> `nn.Sigmoid()`
-  - GRU: `nn.Embedding` -> `nn.GRU(embed_dim, units, batch_first=True, dropout=dropout_rate)` -> `nn.Linear(units, 1)` -> `nn.Sigmoid()`
-  - CNN: `nn.Embedding` -> `nn.Conv1d(embed_dim, filters, kernel_size=5)` -> `nn.AdaptiveMaxPool1d(1)` -> `nn.Dropout` -> `nn.Linear(filters, 1)` -> `nn.Sigmoid()`
-  - Hybrid: `nn.Embedding` -> `nn.Conv1d` -> `nn.AdaptiveMaxPool1d(1)` -> `nn.Linear(filters, units)` -> `nn.ReLU()` -> `nn.Dropout` -> `nn.Linear(units, 1)` -> `nn.Sigmoid()`
-  - TextCNN (Multi-kernel): 3 parallel branches: `nn.Conv1d` with kernel sizes 3, 4, 5. AdaptiveMaxPool1d each branch, concatenate outputs -> `nn.Dropout` -> `nn.Linear(filters*3, 1)` -> `nn.Sigmoid()`
-  - Stacked LSTM: `nn.Embedding` -> `nn.LSTM(embed_dim, units, num_layers=2, batch_first=True, dropout=dropout_rate)` -> `nn.Linear(units, 1)` -> `nn.Sigmoid()`
-  - CNN-LSTM: `nn.Embedding` -> `nn.Conv1d` -> `nn.MaxPool1d(2)` -> `nn.LSTM` -> `nn.Linear` -> `nn.Sigmoid()`
-  - auto_model: An innovative PyTorch architecture, e.g., `nn.Embedding` -> `nn.GRU(..., bidirectional=True)` -> `nn.MultiheadAttention` -> `nn.AdaptiveMaxPool1d(1)` -> `nn.Linear(units, 64)` -> `nn.ReLU()` -> `nn.Dropout` -> `nn.Linear(64, 1)` -> `nn.Sigmoid()`. Ensure query, key, value dimensions match `embed_dim`.
+DATA:
+- Load X_train, X_test, y_train, y_test with `np.load`; `np.ravel` the labels.
+- Load the validation positions from `os.path.join(os.path.dirname('${features_npy_path}'), 'val_idx.npy')`. They are positions INSIDE X_train. The model is fitted on all other training rows; the validation rows are used only for early stopping.
+- Tensors: inputs torch.long, labels torch.float32 with shape (N, 1). `DataLoader(batch_size=256, shuffle=True, num_workers=0, generator=g)` where `g = torch.Generator().manual_seed(seed)`.
 
-DATA LOADING & GPU DATASETS:
-- Load `X_train`, `X_test`, `y_train`, `y_test` using `np.load(path)`.
-- Flatten labels using `np.ravel()`.
-- Convert to torch Tensors:
-  `train_x = torch.tensor(X_train, dtype=torch.long)`
-  `train_y = torch.tensor(y_train, dtype=torch.float32).unsqueeze(1)`
-- Create `TensorDataset` and `DataLoader(..., batch_size=256, shuffle=True, num_workers=0)`.
+REPRODUCIBILITY:
+- Define `set_seed(s)`: random.seed(s), numpy.random.seed(s), torch.manual_seed(s), torch.cuda.manual_seed_all(s), torch.backends.cudnn.deterministic=True, torch.backends.cudnn.benchmark=False. Call it at the START of every (model, seed) run, before the model is created.
 
-TRAINING LOOP SPECIFICATION:
-- Optimizer: `torch.optim.Adam(model.parameters(), lr=learning_rate)`
-- Loss function: `nn.BCELoss()` or `nn.BCEWithLogitsLoss()`
-- Move model and batch tensors to `device`: `model.to(device)`, `inputs.to(device)`, `targets.to(device)`.
-- Train each model on GPU for at most 5 epochs with EarlyStopping (stop if train loss does not improve for 1 epoch).
+TRAINING (identical for EVERY model and seed):
+- Optimizer `torch.optim.Adam(model.parameters(), lr=<tuned lr>)`; loss `nn.BCELoss()` (the models end in a sigmoid).
+- After every backward pass apply `torch.nn.utils.clip_grad_norm_(model.parameters(), max_norm=1.0)`.
+- Train for at most 10 epochs. After every epoch compute the validation loss and validation accuracy. EARLY STOPPING uses the VALIDATION loss with patience 3; keep a copy of the weights of the epoch with the lowest validation loss and restore them at the end. The training loss must NOT be used for stopping.
+- Record per epoch: train loss, validation loss, validation accuracy. Record the best epoch and the stopping epoch.
 
-HARDWARE RESOURCE MONITORING (MANDATORY):
-- Import `from resource_monitor import ResourceMonitor`
-- For each model: instantiate and start monitor BEFORE training, stop AFTER training.
-- `metrics = monitor.stop()` — do NOT call `get_metrics()`.
-- Include `avg_cpu_percent`, `max_cpu_percent`, `avg_ram_mb`, `max_ram_mb` in model metrics.
+RESOURCE MONITORING (MANDATORY):
+- `from resource_monitor import ResourceMonitor`. For EVERY (model, seed) run: `monitor = ResourceMonitor()`, `monitor.start()` before training, `metrics = monitor.stop()` after training (stop() returns the dictionary; do NOT call get_metrics()). Measure `time_s` of training. Call `torch.cuda.reset_peak_memory_stats()` before training and record `peak_vram_mb = torch.cuda.max_memory_allocated()/1024**2` after training.
 
-SAVING MODELS:
-- Ensure models directory '${models_dir}' exists.
-- Save each trained model using `torch.save(model, path)`:
-  - lstm         -> '${models_dir}/lstm.h5' (or .pt)
-  - bilstm       -> '${models_dir}/bilstm.h5'
-  - gru          -> '${models_dir}/gru.h5'
-  - cnn          -> '${models_dir}/cnn.h5'
-  - hybrid       -> '${models_dir}/hybrid.h5'
-  - text_cnn     -> '${models_dir}/text_cnn.h5'
-  - stacked_lstm -> '${models_dir}/stacked_lstm.h5'
-  - cnn_lstm     -> '${models_dir}/cnn_lstm.h5'
-  - auto_model   -> '${models_dir}/auto_model.h5'
+EVALUATION (test set, after training, for every (model, seed)):
+- Use `model.eval()` and `torch.no_grad()` and process the test set in batches of 512 (never one big forward pass). `proba` = the model output, `pred = (proba >= 0.5)`. Compute accuracy, precision, recall, f1 with sklearn.
+- Let run_dir = os.path.dirname('${models_dir}'). Save `pred` (int8) and `proba` (float32) to `run_dir/predictions/<model_name>_seed<seed>.npz` (create the directory).
+- Save the per-epoch records of all runs to `run_dir/history.json` and all per-seed metrics, with the mean and population standard deviation (numpy std, ddof=0) over the five seeds, to `run_dir/seed_results.json`.
 
-EVALUATION (on test set after training):
-- CRITICAL GPU MEMORY RULE: To prevent CUDA OutOfMemoryError, DO NOT pass the entire test set in a single forward pass (`model(test_x)`).
-- Instead, process the test set in **batches of 512** using `model.eval()` and `with torch.no_grad():`:
-  ```python
-  model.eval()
-  all_probs = []
-  with torch.no_grad():
-      for i in range(0, len(X_test), 512):
-          batch_x = torch.tensor(X_test[i:i+512], dtype=torch.long).to(device)
-          outputs = model(batch_x)
-          if outputs.shape[-1] == 1:
-              probs = outputs.squeeze(-1)
-          else:
-              probs = torch.softmax(outputs, dim=-1)[:, 1]
-          all_probs.append(probs.cpu().numpy())
-  proba = np.concatenate(all_probs).ravel()
-  preds = (proba >= 0.5).astype(int)
-  ```
-- Calculate `accuracy`, `precision`, `recall`, `f1` using `sklearn.metrics`.
-- Record `time_s` (wall-clock training time in seconds).
+SAVING MODELS (only the seed-42 run of each model):
+- Create '${models_dir}' if missing. Save `torch.save(model, '${models_dir}/<model_name>.h5')` (whole object; other scripts load it with the fixed module) AND `torch.save(model.state_dict(), '${models_dir}/<model_name>_state.pt')`.
 
 OUTPUT:
-- At successful end, print EXACTLY this JSON format between <<<JSON_START>>> and <<<JSON_END>>> (stdout only):
+- At successful end print EXACTLY this JSON between <<<JSON_START>>> and <<<JSON_END>>> (stdout only). "metrics" holds the seed-42 values (other scripts read it); "metrics_mean_std" holds mean and standard deviation over the five seeds. "best_model" is the model with the highest mean VALIDATION accuracy at its best epoch (it is not chosen from test results). Include `peak_vram_mb` in every metrics entry and `stopping_epochs` (per seed) per model.
+- "model_descriptions": for every model one dynamic string with the exact layer structure and the tuned values (read them from the instantiated model and the JSON). For auto_model add 1-2 sentences on why this architecture suits phishing email detection.
 <<<JSON_START>>>
 {
-"ok": true,
-"models_trained": ["lstm", "bilstm", "gru", "cnn", "hybrid", "text_cnn", "stacked_lstm", "cnn_lstm", "auto_model"],
-"best_model": "hybrid",
-"model_descriptions": {
-"lstm": "Embedding(128) -> LSTM(128, dropout=0.2) -> Dense(1, sigmoid)",
-"bilstm": "Embedding(128) -> Bidirectional(LSTM(128, dropout=0.2)) -> Dense(1, sigmoid)",
-"gru": "Embedding(128) -> GRU(128, dropout=0.2) -> Dense(1, sigmoid)",
-"cnn": "Embedding(128) -> Conv1D(64 filters, kernel=5, relu) -> GlobalMaxPool -> Dropout(0.2) -> Dense(1, sigmoid)",
-"hybrid": "Embedding(128) -> Conv1D(64 filters, kernel=5, relu) -> GlobalMaxPool -> Dense(128, relu) -> Dropout(0.2) -> Dense(1, sigmoid)",
-"text_cnn": "Embedding(128) -> [Conv1D(kernel=3), Conv1D(kernel=4), Conv1D(kernel=5)] -> [GlobalMaxPool x3] -> Concat -> Dropout(0.2) -> Dense(1, sigmoid)",
-"stacked_lstm": "Embedding(128) -> LSTM(128, return_seq=True, dropout=0.2) -> LSTM(128, dropout=0.2) -> Dense(1, sigmoid)",
-"cnn_lstm": "Embedding(128) -> Conv1D(64 filters, kernel=5, relu) -> MaxPool -> LSTM(128, dropout=0.2) -> Dense(1, sigmoid)",
-"auto_model": "<exact layer architecture with values>. <1-2 sentences: WHY this architecture suits phishing email detection>"
-},
-"metrics": {
-"lstm": {"accuracy": 0.95, "precision": 0.94, "recall": 0.95, "f1": 0.94, "time_s": 4.1, "avg_cpu_percent": 15.2, "max_cpu_percent": 35.5, "avg_ram_mb": 220.4, "max_ram_mb": 280.1},
-"bilstm": {"accuracy": 0.96, "precision": 0.95, "recall": 0.96, "f1": 0.95, "time_s": 5.3, "avg_cpu_percent": 18.1, "max_cpu_percent": 39.2, "avg_ram_mb": 240.5, "max_ram_mb": 310.2},
-"gru": {"accuracy": 0.95, "precision": 0.94, "recall": 0.95, "f1": 0.94, "time_s": 4.1, "avg_cpu_percent": 14.5, "max_cpu_percent": 32.1, "avg_ram_mb": 210.3, "max_ram_mb": 260.4},
-"cnn": {"accuracy": 0.94, "precision": 0.93, "recall": 0.94, "f1": 0.93, "time_s": 2.5, "avg_cpu_percent": 10.2, "max_cpu_percent": 25.1, "avg_ram_mb": 150.1, "max_ram_mb": 190.2},
-"hybrid": {"accuracy": 0.95, "precision": 0.94, "recall": 0.95, "f1": 0.94, "time_s": 3.2, "avg_cpu_percent": 16.4, "max_cpu_percent": 36.8, "avg_ram_mb": 230.2, "max_ram_mb": 290.5},
-"text_cnn": {"accuracy": 0.96, "precision": 0.95, "recall": 0.96, "f1": 0.95, "time_s": 3.0, "avg_cpu_percent": 12.0, "max_cpu_percent": 28.0, "avg_ram_mb": 180.0, "max_ram_mb": 220.0},
-"stacked_lstm": {"accuracy": 0.96, "precision": 0.95, "recall": 0.96, "f1": 0.95, "time_s": 8.0, "avg_cpu_percent": 22.0, "max_cpu_percent": 45.0, "avg_ram_mb": 260.0, "max_ram_mb": 320.0},
-"cnn_lstm": {"accuracy": 0.96, "precision": 0.95, "recall": 0.96, "f1": 0.95, "time_s": 6.0, "avg_cpu_percent": 18.0, "max_cpu_percent": 40.0, "avg_ram_mb": 240.0, "max_ram_mb": 300.0},
-"auto_model": {"accuracy": 0.96, "precision": 0.95, "recall": 0.96, "f1": 0.95, "time_s": 7.4, "avg_cpu_percent": 19.3, "max_cpu_percent": 41.5, "avg_ram_mb": 260.1, "max_ram_mb": 330.4}
-}
+  "ok": true,
+  "seeds": [42, 43, 44, 45, 46],
+  "architecture_module_md5": "<md5 of auto_DL_models.py>",
+  "models_trained": ["lstm", "bilstm", "gru", "cnn", "hybrid", "text_cnn", "stacked_lstm", "cnn_lstm", "auto_model"],
+  "best_model": "text_cnn",
+  "model_descriptions": {"lstm": "Embedding(128) -> LSTM(64) -> Dropout(0.2) -> Dense(1, sigmoid)"},
+  "metrics": {
+    "lstm": {"accuracy": 0.95, "precision": 0.94, "recall": 0.95, "f1": 0.94, "time_s": 4.1, "avg_cpu_percent": 15.2, "max_cpu_percent": 35.5, "avg_ram_mb": 220.4, "max_ram_mb": 280.1, "peak_vram_mb": 900.0}
+  },
+  "metrics_mean_std": {
+    "lstm": {"accuracy": [0.95, 0.002], "f1": [0.94, 0.002], "time_s": [4.2, 0.3]}
+  },
+  "stopping_epochs": {"lstm": {"42": 6, "43": 7, "44": 6, "45": 8, "46": 6}}
 }
 <<<JSON_END>>>
+- Include EVERY model in all dictionaries; replace the example values with the real ones.
 - DO NOT output any explanation or markdown code fences other than ```python.
