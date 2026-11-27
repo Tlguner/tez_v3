@@ -181,10 +181,7 @@ def predict_proba_model(model, name, features):
             if hasattr(model, "predict_proba"):
                 return model.predict_proba(features)[:, 1]
         
-        if hasattr(model, "decision_function"):
-            decision = model.decision_function(features)
-            # Apply sigmoid
-            return 1 / (1 + np.exp(-decision))
+        # LinearSVC / SGD(hinge) give margins, not probabilities: no calibration curve (logged by the caller)
         return None
     else:
         if isinstance(model, nn.Module) or hasattr(model, 'eval'):
@@ -229,12 +226,19 @@ try:
                     if isinstance(shap_values, list) and len(shap_values) > 1:
                         # RF shap_values is a list for [class 0, class 1]
                         shap_values_to_plot = shap_values[1]
+                    elif hasattr(shap_values, 'ndim') and shap_values.ndim == 3:
+                        shap_values_to_plot = shap_values[:, :, 1]
                     else:
                         shap_values_to_plot = shap_values
                     
                     feature_names = None
-                    if vectorizer is not None:
+                    if isinstance(vectorizer, dict) and 'tfidf' in vectorizer:
+                        feature_names = list(vectorizer['tfidf'].get_feature_names_out()) + list(vectorizer.get('meta_columns', []))
+                    elif vectorizer is not None and hasattr(vectorizer, 'get_feature_names_out'):
                         feature_names = list(vectorizer.get_feature_names_out())
+                    if feature_names is not None and len(feature_names) != X_sample_dense.shape[1]:
+                        print(f"[WARN] SHAP feature name count {len(feature_names)} != {X_sample_dense.shape[1]}; names dropped", file=sys.stderr)
+                        feature_names = None
                         
                     plt.figure(figsize=(10, 6))
                     shap.summary_plot(shap_values_to_plot, X_sample_dense, feature_names=feature_names, max_display=15, show=False)
@@ -292,7 +296,7 @@ try:
                         print("[INFO] Falling back to SHAP KernelExplainer...")
                         bg_kernel = X_test[:10]
                         sample_kernel = X_test[:15]
-                        explainer = shap.KernelExplainer(lambda x: model.predict(x, verbose=0), bg_kernel)
+                        explainer = shap.KernelExplainer(lambda x: predict_proba_model(model, best_dl_name, np.asarray(x).astype(int)), bg_kernel)
                         shap_values = explainer.shap_values(sample_kernel, nsamples=50)
                 
                 # shap_values shape: (100, 200, 1) or (100, 200)
@@ -305,7 +309,7 @@ try:
                 plt.figure(figsize=(12, 5))
                 plt.bar(range(len(mean_abs_shap)), mean_abs_shap, color='crimson')
                 plt.title(f"Mean Absolute SHAP Value per Token Position ({best_dl_name})", fontsize=14)
-                plt.xlabel("Token Position (0-199)", fontsize=12)
+                plt.xlabel(f"Token Position (0-{len(mean_abs_shap)-1}; sequences are pre-padded)", fontsize=12)
                 plt.ylabel("Mean |SHAP Value|", fontsize=12)
                 plt.grid(True, alpha=0.3)
                 
@@ -420,20 +424,24 @@ try:
         model = load_model_by_name(best_dl_name)
         if model is not None:
             try:
-                # Build feature extractor depending on model type
-                if isinstance(model, tf.keras.Sequential):
-                    extractor = tf.keras.Sequential(model.layers[:-1])
-                else:
-                    extractor = tf.keras.Model(inputs=model.inputs, outputs=model.layers[-2].output)
-                X_reduced = extractor.predict(X_sample, verbose=0)
-                # Flatten in case of 3D LSTM outputs
+                # PyTorch: capture the input of the last nn.Linear layer (the learned email representation)
+                last_linear = [m for m in model.modules() if isinstance(m, nn.Linear)][-1]
+                captured = []
+                handle = last_linear.register_forward_pre_hook(lambda mod, inp: captured.append(inp[0].detach().cpu().numpy()))
+                feat_tensor = torch.tensor(X_sample, dtype=torch.long)
+                model.eval()
+                with torch.no_grad():
+                    for i in range(0, len(feat_tensor), 256):
+                        model(feat_tensor[i:i+256].to(device))
+                handle.remove()
+                X_reduced = np.concatenate(captured, axis=0)
                 if len(X_reduced.shape) == 3:
                     X_reduced = X_reduced.mean(axis=1)
+                print(f"[INFO] t-SNE input: penultimate representation of {best_dl_name}, shape {X_reduced.shape}")
             except Exception as ex:
-                print(f"[WARN] DL Embedding extraction failed: {ex}. Falling back to default t-SNE...", file=sys.stderr)
-                X_reduced = X_sample.reshape(X_sample.shape[0], -1)
+                raise RuntimeError(f"DL embedding extraction failed: {ex}. t-SNE on raw token ids is meaningless, so it is skipped.")
         else:
-            X_reduced = X_sample.reshape(X_sample.shape[0], -1)
+            raise RuntimeError("No DL model could be loaded for t-SNE; skipped.")
             
     # Apply TSNE
     tsne = TSNE(n_components=2, perplexity=30, random_state=42)
@@ -443,7 +451,7 @@ try:
     plt.figure(figsize=(10, 8))
     plt.scatter(X_tsne[y_sample == 0, 0], X_tsne[y_sample == 0, 1], color='blue', label='Legitimate', alpha=0.6, s=25)
     plt.scatter(X_tsne[y_sample == 1, 0], X_tsne[y_sample == 1, 1], color='red', label='Phishing', alpha=0.6, s=25)
-    plt.title(f"t-SNE Visualization of Email Embeddings ({MODE} Mode)", fontsize=16, fontweight='bold')
+    plt.title(f"t-SNE of test emails ({'TF-IDF+meta, SVD-50' if MODE == 'ML' else 'penultimate layer of ' + str(best_dl_name)})", fontsize=16, fontweight='bold')
     plt.xlabel("t-SNE Dimension 1", fontsize=12)
     plt.ylabel("t-SNE Dimension 2", fontsize=12)
     plt.legend(fontsize=12, loc='best')
@@ -499,6 +507,8 @@ try:
                         
                     plt.plot(mean_predicted_value, fraction_of_positives, "s-", label=label_name)
                     has_curves = True
+                else:
+                    print(f"[INFO] Calibration skipped for {name}: model has no predict_proba")
             except Exception as ex:
                 print(f"[WARN] Calibration failed for {name}: {ex}", file=sys.stderr)
                 
