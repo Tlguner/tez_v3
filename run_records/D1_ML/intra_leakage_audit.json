@@ -1,0 +1,124 @@
+{
+  "run": "C:\\TU\\deu\\tez_v3\\thesis_pipeline\\ML\\runs\\run_D1_ML_2026-11-28_18-42-28",
+  "n_test": 3503,
+  "threshold": 0.9,
+  "share_ge_0.90": 0.17756208963745362,
+  "share_ge_0.80": 0.2557807593491293,
+  "share_lt_0.50": 0.5509563231515844,
+  "n_novel": 2881,
+  "n_near_duplicate": 622,
+  "models": {
+    "GaussianNB": {
+      "all": [
+        0.9612,
+        0.0
+      ],
+      "novel": [
+        0.9549,
+        0.0
+      ],
+      "near_duplicate": [
+        0.9904,
+        0.0
+      ]
+    },
+    "LinearSVC": {
+      "all": [
+        0.9797,
+        0.0
+      ],
+      "novel": [
+        0.9757,
+        0.0
+      ],
+      "near_duplicate": [
+        0.9984,
+        0.0
+      ]
+    },
+    "LogisticRegression": {
+      "all": [
+        0.9806,
+        0.0
+      ],
+      "novel": [
+        0.9764,
+        0.0
+      ],
+      "near_duplicate": [
+        1.0,
+        0.0
+      ]
+    },
+    "MultinomialNB": {
+      "all": [
+        0.9703,
+        0.0
+      ],
+      "novel": [
+        0.9653,
+        0.0
+      ],
+      "near_duplicate": [
+        0.9936,
+        0.0
+      ]
+    },
+    "RandomForestClassifier": {
+      "all": [
+        0.9667,
+        0.0015
+      ],
+      "novel": [
+        0.9603,
+        0.0018
+      ],
+      "near_duplicate": [
+        0.9965,
+        0.0006
+      ]
+    },
+    "SGDClassifier": {
+      "all": [
+        0.9783,
+        0.0005
+      ],
+      "novel": [
+        0.974,
+        0.0007
+      ],
+      "near_duplicate": [
+        0.9984,
+        0.0
+      ]
+    },
+    "VotingClassifier": {
+      "all": [
+        0.9806,
+        0.0004
+      ],
+      "novel": [
+        0.9767,
+        0.0004
+      ],
+      "near_duplicate": [
+        0.9984,
+        0.0
+      ]
+    },
+    "auto_model": {
+      "all": [
+        0.9752,
+        0.0007
+      ],
+      "novel": [
+        0.9705,
+        0.0007
+      ],
+      "near_duplicate": [
+        0.9968,
+        0.0014
+      ]
+    }
+  }
+}

@@ -1,0 +1,209 @@
+{
+  "run": "C:\\TU\\deu\\tez_v3\\thesis_pipeline\\ML\\runs\\run_D1_ML_2026-11-28_18-42-28",
+  "n_tfidf": 10000,
+  "n_meta": 4,
+  "seeds": [
+    42,
+    43,
+    44,
+    45,
+    46
+  ],
+  "models": {
+    "LogisticRegression": {
+      "full": {
+        "accuracy": [
+          0.9806,
+          0.0
+        ],
+        "f1": [
+          0.9738,
+          0.0
+        ]
+      },
+      "tfidf_only": {
+        "accuracy": [
+          0.9809,
+          0.0
+        ],
+        "f1": [
+          0.9742,
+          0.0
+        ]
+      },
+      "meta_only": {
+        "accuracy": [
+          0.6306,
+          0.0
+        ],
+        "f1": [
+          0.0358,
+          0.0
+        ]
+      },
+      "delta_full_minus_tfidf_only_accuracy": -0.0003,
+      "mcnemar_full_vs_tfidf_only_seed42": {
+        "b": 0,
+        "c": 1,
+        "statistic": 0.0,
+        "p_value": 1.0
+      }
+    },
+    "LinearSVC": {
+      "full": {
+        "accuracy": [
+          0.9797,
+          0.0
+        ],
+        "f1": [
+          0.9727,
+          0.0
+        ]
+      },
+      "tfidf_only": {
+        "accuracy": [
+          0.9803,
+          0.0
+        ],
+        "f1": [
+          0.9735,
+          0.0
+        ]
+      },
+      "meta_only": {
+        "accuracy": [
+          0.6303,
+          0.0
+        ],
+        "f1": [
+          0.0357,
+          0.0
+        ]
+      },
+      "delta_full_minus_tfidf_only_accuracy": -0.0006,
+      "mcnemar_full_vs_tfidf_only_seed42": {
+        "b": 0,
+        "c": 2,
+        "statistic": 0.5,
+        "p_value": 0.47950012218695337
+      }
+    },
+    "SGDClassifier": {
+      "full": {
+        "accuracy": [
+          0.9783,
+          0.0005
+        ],
+        "f1": [
+          0.9707,
+          0.0008
+        ]
+      },
+      "tfidf_only": {
+        "accuracy": [
+          0.9788,
+          0.0003
+        ],
+        "f1": [
+          0.9714,
+          0.0004
+        ]
+      },
+      "meta_only": {
+        "accuracy": [
+          0.6303,
+          0.0
+        ],
+        "f1": [
+          0.0357,
+          0.0
+        ]
+      },
+      "delta_full_minus_tfidf_only_accuracy": -0.0005,
+      "mcnemar_full_vs_tfidf_only_seed42": {
+        "b": 0,
+        "c": 2,
+        "statistic": 0.5,
+        "p_value": 0.47950012218695337
+      }
+    },
+    "MultinomialNB": {
+      "full": {
+        "accuracy": [
+          0.9703,
+          0.0
+        ],
+        "f1": [
+          0.9596,
+          0.0
+        ]
+      },
+      "tfidf_only": {
+        "accuracy": [
+          0.9706,
+          0.0
+        ],
+        "f1": [
+          0.96,
+          0.0
+        ]
+      },
+      "meta_only": {
+        "accuracy": [
+          0.6269,
+          0.0
+        ],
+        "f1": [
+          0.0,
+          0.0
+        ]
+      },
+      "delta_full_minus_tfidf_only_accuracy": -0.0003,
+      "mcnemar_full_vs_tfidf_only_seed42": {
+        "b": 1,
+        "c": 2,
+        "statistic": 0.0,
+        "p_value": 1.0
+      }
+    },
+    "RandomForestClassifier": {
+      "full": {
+        "accuracy": [
+          0.9667,
+          0.0015
+        ],
+        "f1": [
+          0.9551,
+          0.0021
+        ]
+      },
+      "tfidf_only": {
+        "accuracy": [
+          0.9651,
+          0.0005
+        ],
+        "f1": [
+          0.9528,
+          0.0007
+        ]
+      },
+      "meta_only": {
+        "accuracy": [
+          0.64,
+          0.0
+        ],
+        "f1": [
+          0.1599,
+          0.0007
+        ]
+      },
+      "delta_full_minus_tfidf_only_accuracy": 0.0016,
+      "mcnemar_full_vs_tfidf_only_seed42": {
+        "b": 16,
+        "c": 5,
+        "statistic": 4.761904761904762,
+        "p_value": 0.029096331741252267
+      }
+    }
+  }
+}

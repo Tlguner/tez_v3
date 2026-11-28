@@ -25,13 +25,13 @@ warnings.filterwarnings("ignore")
 
 # Parameters (filled dynamically by client.js)
 MODE = "ML"
-MODELS_DIR = "C:/TU/deu/tez_v3/thesis_pipeline/ML/runs/run_D1_ML_2026-11-28_00-59-52/models"
-TEST_FEATURES_PATH = "C:/TU/deu/tez_v3/thesis_pipeline/ML/runs/run_D1_ML_2026-11-28_00-59-52/X_test.npz"
-TEST_LABELS_PATH = "C:/TU/deu/tez_v3/thesis_pipeline/ML/runs/run_D1_ML_2026-11-28_00-59-52/y_test.npy"
-CLEANED_DATASET_PATH = "C:/TU/deu/tez_v3/thesis_pipeline/ML/runs/run_D1_ML_2026-11-28_00-59-52/cleaned_dataset.csv"
-VECTORIZER_PKL_PATH = "C:/TU/deu/tez_v3/thesis_pipeline/ML/runs/run_D1_ML_2026-11-28_00-59-52/vectorizer.pkl"
-MODELS_METRICS_JSON = "C:/TU/deu/tez_v3/thesis_pipeline/ML/runs/run_D1_ML_2026-11-28_00-59-52/auto_ML_results.json"
-VIZ_OUTPUT_DIR = "C:/TU/deu/tez_v3/thesis_pipeline/ML/runs/run_D1_ML_2026-11-28_00-59-52/viz_outputs"
+MODELS_DIR = "C:/TU/deu/tez_v3/thesis_pipeline/ML/runs/run_D1_ML_2026-11-28_18-42-28/models"
+TEST_FEATURES_PATH = "C:/TU/deu/tez_v3/thesis_pipeline/ML/runs/run_D1_ML_2026-11-28_18-42-28/X_test.npz"
+TEST_LABELS_PATH = "C:/TU/deu/tez_v3/thesis_pipeline/ML/runs/run_D1_ML_2026-11-28_18-42-28/y_test.npy"
+CLEANED_DATASET_PATH = "C:/TU/deu/tez_v3/thesis_pipeline/ML/runs/run_D1_ML_2026-11-28_18-42-28\cleaned_dataset.csv"
+VECTORIZER_PKL_PATH = "C:/TU/deu/tez_v3/thesis_pipeline/ML/runs/run_D1_ML_2026-11-28_18-42-28/vectorizer.pkl"
+MODELS_METRICS_JSON = "C:/TU/deu/tez_v3/thesis_pipeline/ML/runs/run_D1_ML_2026-11-28_18-42-28/auto_ML_results.json"
+VIZ_OUTPUT_DIR = "C:/TU/deu/tez_v3/thesis_pipeline/ML/runs/run_D1_ML_2026-11-28_18-42-28/viz_outputs"
 
 os.makedirs(VIZ_OUTPUT_DIR, exist_ok=True)
 
@@ -214,14 +214,41 @@ try:
             model = load_model_by_name(s_name)
             if model is not None:
                 try:
-                    # Select max 300 test samples to keep it fast
-                    slice_size = min(300, X_test.shape[0])
-                    X_sample = X_test[:slice_size]
-                    X_sample_dense = X_sample.toarray()
-                    
-                    explainer = shap.TreeExplainer(model)
-                    shap_values = explainer.shap_values(X_sample_dense)
-                    
+                    # SPEC 7.3: up to 300 test emails, seeded random sample (seed 42).
+                    # Exact TreeSHAP on a fully grown random forest is very slow (D2: hours), so a fixed
+                    # time budget decides how many of the 300 are explained. n and seconds are logged.
+                    import time as _time
+                    SHAP_BUDGET_S = 1200
+                    n_target = min(300, X_test.shape[0])
+                    order = np.random.RandomState(42).permutation(X_test.shape[0])[:n_target]
+                    # float32: sklearn trees compare float32 thresholds; float64 input can send a sample down a
+                    # different branch than the model does and breaks SHAP additivity.
+                    X_all_dense = X_test[order].toarray().astype(np.float32)
+                    if hasattr(model, "estimators_"):
+                        # Random forest: fully grown trees (depth ~300) make the default path-dependent TreeSHAP overflow
+                        # (additivity gap 1e+137 on D2). Interventional TreeSHAP with a fixed TRAIN background is exact and
+                        # additive. Background: 100 TRAIN rows, seeded (seed 42). Test rows are never used as background.
+                        X_train_bg = scipy.sparse.load_npz(os.path.join(os.path.dirname(TEST_FEATURES_PATH), "X_train.npz")).tocsr()
+                        bg_idx = np.random.RandomState(42).choice(X_train_bg.shape[0], min(100, X_train_bg.shape[0]), replace=False)
+                        background = X_train_bg[bg_idx].toarray().astype(np.float32)
+                        del X_train_bg
+                        explainer = shap.TreeExplainer(model, data=background, feature_perturbation="interventional")
+                        shap_method = "interventional (100 seeded train rows as background)"
+                    else:
+                        explainer = shap.TreeExplainer(model)
+                        shap_method = "tree_path_dependent"
+                    n_pilot = min(5, n_target)
+                    t0 = _time.perf_counter()
+                    explainer.shap_values(X_all_dense[:n_pilot], check_additivity=False)
+                    per_sample = max((_time.perf_counter() - t0) / n_pilot, 1e-6)
+                    n_use = int(min(n_target, max(n_pilot, SHAP_BUDGET_S // per_sample)))
+                    print(f"[INFO] SHAP {s_name}: {per_sample:.2f} s/sample -> explaining {n_use} of {n_target} samples (budget {SHAP_BUDGET_S}s)")
+                    X_sample_dense = X_all_dense[:n_use]
+                    t0 = _time.perf_counter()
+                    # additivity is verified explicitly below (gap is measured and reported, not skipped silently)
+                    shap_values = explainer.shap_values(X_sample_dense, check_additivity=False)
+                    shap_seconds = _time.perf_counter() - t0
+
                     # For binary classification, shap_values can be list of arrays or single array
                     if isinstance(shap_values, list) and len(shap_values) > 1:
                         # RF shap_values is a list for [class 0, class 1]
@@ -230,7 +257,28 @@ try:
                         shap_values_to_plot = shap_values[:, :, 1]
                     else:
                         shap_values_to_plot = shap_values
-                    
+
+                    # additivity check: sum(SHAP) + expected value must equal the model output
+                    try:
+                        ev = np.ravel(explainer.expected_value)
+                        base = float(ev[1] if len(ev) > 1 else ev[0])
+                        if hasattr(model, "estimators_") and hasattr(model, "predict_proba"):
+                            out = model.predict_proba(X_sample_dense)[:, 1]      # RF: probability
+                        else:
+                            out = model.decision_function(X_sample_dense) if hasattr(model, "decision_function") \
+                                else model._raw_predict(X_sample_dense).ravel()   # HistGB: raw log-odds
+                        gap = float(np.max(np.abs(np.asarray(shap_values_to_plot).sum(axis=1) + base - np.ravel(out))))
+                    except Exception as gex:
+                        gap = None
+                        print(f"[WARN] SHAP additivity gap could not be computed for {s_name}: {gex}", file=sys.stderr)
+                    output_json.setdefault("shap_info", {})[s_name] = {
+                        "n_samples": int(n_use), "n_target": int(n_target), "seconds": round(shap_seconds, 1),
+                        "budget_s": SHAP_BUDGET_S, "max_additivity_gap": gap, "method": shap_method}
+                    print(f"[INFO] SHAP {s_name}: n={n_use}, {shap_seconds:.0f}s, max additivity gap={gap}")
+                    if gap is None or not np.isfinite(gap) or gap > 1e-2:
+                        # a plot built from non-additive SHAP values would be misleading: do not draw it
+                        raise RuntimeError(f"SHAP additivity check failed for {s_name} (gap={gap}); plot not saved")
+
                     feature_names = None
                     if isinstance(vectorizer, dict) and 'tfidf' in vectorizer:
                         feature_names = list(vectorizer['tfidf'].get_feature_names_out()) + list(vectorizer.get('meta_columns', []))
