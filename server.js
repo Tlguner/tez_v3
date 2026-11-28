@@ -33,8 +33,7 @@ function applyPatchToFile(filePath, patchText) {
 // --- Gemini bağlantısı (.env içinde GEMINI_API_KEY olmalı) ---
 const genAI = new GoogleGenerativeAI(process.env.GEMINI_API_KEY);
 // Model used ONLY for self-healing (patching / rewriting a crashed script). Override in .env with GEMINI_HEAL_MODEL.
-const HEAL_MODEL = process.env.GEMINI_HEAL_MODEL || "gemini-2.5-flash";
-console.error(`🩹 Self-healing model: ${HEAL_MODEL}`);
+const HEAL_MODEL = process.env.GEMINI_HEAL_MODEL || process.env.GEMINI_MODEL || "gemini-3.6-flash";console.error(`🩹 Self-healing model: ${HEAL_MODEL}`);
 const model = genAI.getGenerativeModel({ model: HEAL_MODEL });
 
 async function generateContentWithRetry(model, prompt, retries = 10, delayMs = 5000) {
