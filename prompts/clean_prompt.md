@@ -19,7 +19,7 @@ TASK:
 
 REPRODUCIBLE CLEANING PROTOCOL (apply in EXACTLY this order, on the ENTIRE dataset; never shuffle, sample, or reorder rows):
 1. Create the 'text' column from the raw text: lowercase, replace every run of whitespace (spaces, tabs, newlines) with ONE space, strip leading and trailing spaces. Do NOT remove stopwords, punctuation, digits, URLs, or HTML tags. Do NOT stem or lemmatize.
-2. Remove rows whose 'text' is empty. Count them as removed_empty.
+2. Remove rows whose 'text' is empty OR is exactly the placeholder word 'empty' (after step 1; the source files contain content-less rows whose body is just the word 'empty'). Count all of them as removed_empty.
 3. Find every 'text' value that appears with BOTH labels. Remove ALL rows of those texts. Count the removed rows as removed_conflicting.
 4. Remove exact duplicates of 'text', keeping the FIRST occurrence. Count removed rows as removed_duplicates.
 5. Reset the index (drop=True).
