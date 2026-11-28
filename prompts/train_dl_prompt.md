@@ -52,7 +52,7 @@ RESOURCE MONITORING (MANDATORY):
 EVALUATION (test set, after training, for every (model, seed)):
 - Use `model.eval()` and `torch.no_grad()` and process the test set in batches of 512 (never one big forward pass). `proba` = the model output, `pred = (proba >= 0.5)`. Compute accuracy, precision, recall, f1 with sklearn.
 - Let run_dir = os.path.dirname('${models_dir}'). Save `pred` (int8) and `proba` (float32) to `run_dir/predictions/<model_name>_seed<seed>.npz` (create the directory).
-- Save the per-epoch records of all runs to `run_dir/history.json` and all per-seed metrics, with the mean and population standard deviation (numpy std, ddof=0) over the five seeds, to `run_dir/seed_results.json`.
+- Save the per-epoch records of all runs to `run_dir/history.json` and all per-seed metrics, with the mean and population standard deviation (numpy std, ddof=0) over the five seeds, to `run_dir/seed_results.json`. The file must have EXACTLY this structure: `{"seeds": [42, 43, 44, 45, 46], "models": {"<model_name>": [{"seed": 42, "accuracy": 0.0, "precision": 0.0, "recall": 0.0, "f1": 0.0, "time_s": 0.0}, ...one entry per seed...]}, "metrics_mean_std": {"<model_name>": {"accuracy": [mean, std], "precision": [mean, std], "recall": [mean, std], "f1": [mean, std], "time_s": [mean, std]}}}` (other measured keys such as CPU/RAM/VRAM may be added inside the same dictionaries).
 
 SAVING MODELS (only the seed-42 run of each model):
 - Create '${models_dir}' if missing. Save `torch.save(model, '${models_dir}/<model_name>.h5')` (whole object; other scripts load it with the fixed module) AND `torch.save(model.state_dict(), '${models_dir}/<model_name>_state.pt')`.

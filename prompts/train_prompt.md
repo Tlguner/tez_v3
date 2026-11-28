@@ -41,7 +41,7 @@ PER (MODEL, SEED) OUTPUTS:
 - Predict on the test set: `pred = model.predict(X_test)` and the positive-class score `proba` (predict_proba[:, 1]; for LinearSVC and SGDClassifier without predict_proba use decision_function). Compute accuracy, precision, recall, f1 (average='binary').
 - Let run_dir = os.path.dirname('${models_dir}'). Save `pred` (int8) and `proba` (float32) to `run_dir/predictions/<ModelName>_seed<seed>.npz` (create the directory).
 - Only for seed 42: save the fitted model with `joblib.dump(model, '${models_dir}/<ModelName>.pkl')` (create '${models_dir}' if missing).
-- Write ALL per-seed metrics, plus mean and population standard deviation (numpy std, ddof=0) over the five seeds, to `run_dir/seed_results.json`.
+- Write ALL per-seed metrics, plus mean and population standard deviation (numpy std, ddof=0) over the five seeds, to `run_dir/seed_results.json`. The file must have EXACTLY this structure: `{"seeds": [42, 43, 44, 45, 46], "models": {"<model_name>": [{"seed": 42, "accuracy": 0.0, "precision": 0.0, "recall": 0.0, "f1": 0.0, "time_s": 0.0}, ...one entry per seed...]}, "metrics_mean_std": {"<model_name>": {"accuracy": [mean, std], "precision": [mean, std], "recall": [mean, std], "f1": [mean, std], "time_s": [mean, std]}}}` (other measured keys such as CPU/RAM/VRAM may be added inside the same dictionaries).
 
 OUTPUT:
 - At successful end print EXACTLY this JSON between <<<JSON_START>>> and <<<JSON_END>>> (stdout only). "metrics" holds the seed-42 values (other scripts read it); "metrics_mean_std" holds mean and std over the five seeds. "best_model" is the model with the highest mean test F1 over the five seeds (descriptive only; it is not used for any selection).
