@@ -29,7 +29,7 @@ OBJECTIVE (identical protocol for EVERY model):
 HYPERPARAMETER SEARCH SPACES (models):
   1. **LogisticRegression**: `C` (suggest_float log=True: 1e-4 to 1000), `solver` (choice: `liblinear`, `lbfgs`).
   2. **MultinomialNB**: `alpha` (log=True: 1e-5 to 10).
-  3. **GaussianNB**: `var_smoothing` (log=True: 1e-12 to 1e-3). GaussianNB does NOT support sparse matrices: convert the fold matrices with `.toarray()` ONLY for its fit and predict inside its objective.
+  3. **GaussianNB**: `var_smoothing` (log=True: 1e-12 to 1). GaussianNB does NOT support sparse matrices: convert the fold matrices with `.toarray()` ONLY for its fit and predict inside its objective.
   4. **RandomForestClassifier**: `n_estimators` (int 50 to 400), `max_depth` (int 5 to 100 or None), `min_samples_split` (int 2 to 20).
   5. **LinearSVC**: `C` (log=True: 1e-4 to 1000).
   6. **SGDClassifier**: `alpha` (log=True: 1e-6 to 1e-1), `loss` (choice: `hinge`, `modified_huber`).
