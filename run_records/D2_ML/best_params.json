@@ -1,0 +1,29 @@
+{
+  "LogisticRegression": {
+    "C": 609.5837140370901,
+    "solver": "liblinear"
+  },
+  "MultinomialNB": {
+    "alpha": 8.632008168602535e-05
+  },
+  "GaussianNB": {
+    "var_smoothing": 0.027381991013613997
+  },
+  "RandomForestClassifier": {
+    "n_estimators": 351,
+    "max_depth": 82,
+    "min_samples_split": 10
+  },
+  "LinearSVC": {
+    "C": 2.444474517718063
+  },
+  "SGDClassifier": {
+    "alpha": 5.9475783498842156e-05,
+    "loss": "hinge"
+  },
+  "auto_model": {
+    "learning_rate": 0.14762814393544113,
+    "max_iter": 230,
+    "max_depth": 12
+  }
+}
