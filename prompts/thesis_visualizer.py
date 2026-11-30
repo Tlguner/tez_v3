@@ -1,6 +1,7 @@
 # -*- coding: utf-8 -*-
 import os
 import json
+import time
 import warnings
 import matplotlib
 matplotlib.use('Agg')
@@ -170,6 +171,36 @@ def predict_model(model, name, features):
             probs = model.predict(features, verbose=0).ravel()
         return (probs >= 0.5).astype(int)
 
+
+# Best DL model = highest mean VALIDATION accuracy (at each seed's best epoch), read from history.json. Never chosen from test results.
+def select_best_dl_model():
+    # Order: (1) "best_model" written by the training step into seed_results.json (validation-based),
+    # (2) recomputed from history.json. NEVER from test metrics: if both fail, stop loudly.
+    run_dir_ = os.path.dirname(os.path.abspath(MODELS_DIR))
+    try:
+        with open(os.path.join(run_dir_, "seed_results.json"), "r", encoding="utf-8") as sf:
+            bm = json.load(sf).get("best_model")
+        if bm:
+            print(f"[INFO] Best DL model (validation-based, from seed_results.json): {bm}")
+            return bm
+    except Exception as ex:
+        print(f"[WARN] seed_results.json has no usable best_model: {ex}", file=sys.stderr)
+    try:
+        with open(os.path.join(run_dir_, "history.json"), "r", encoding="utf-8") as hf:
+            hist = json.load(hf)
+        scores = {}
+        for mname, seeds_d in hist.items():
+            vals = []
+            for sd in seeds_d.values():
+                be = int(sd["best_epoch"])
+                vals.append(float(sd["epochs"][be - 1]["val_accuracy"]))
+            scores[mname] = float(np.mean(vals))
+        best = max(scores, key=scores.get)
+        print(f"[INFO] Best DL model (validation-based, from history.json): {best} ({scores[best]:.5f})")
+        return best
+    except Exception as ex:
+        raise RuntimeError(f"cannot select the best DL model from validation results (history.json unusable: {ex}); refusing to fall back to test metrics")
+
 # Helper to get predict probabilities robustly
 def predict_proba_model(model, name, features):
     if MODE == "ML":
@@ -301,74 +332,71 @@ try:
                 except Exception as ex:
                     print(f"[WARN] SHAP error for model {s_name}: {ex}", file=sys.stderr)
     else:
-        # DL SHAP
-        # Find best model
-        best_dl_name = None
-        best_score = -1
-        # Metrics can be list of dicts or dict
-        metrics_dict = {}
-        if isinstance(metrics, list):
-            for item in metrics:
-                metrics_dict[item["model_name"]] = item
-        else:
-            metrics_dict = metrics
-            
-        for k, v in metrics_dict.items():
-            acc = v.get("accuracy", 0)
-            if acc > best_score and k != "auto_model": # Choose best baseline DL model
-                best_score = acc
-                best_dl_name = k
-        if not best_dl_name:
-            best_dl_name = "bilstm"
-            
+        # DL feature importance: WORD-LEVEL OCCLUSION on the best DL model (selected on validation accuracy).
+        # For every test email, each distinct word is replaced by PAD (id 0) everywhere it occurs and the change in the
+        # model's phishing probability is recorded. Importances are aggregated per word over the explained emails.
+        # (Attribution on raw token positions, as in the earlier version, says nothing about which WORDS matter.)
+        best_dl_name = select_best_dl_model()
         model = load_model_by_name(best_dl_name)
         if model is not None:
             try:
-                # DL shap is slow: use 50 background samples and explain 100 samples
-                bg_size = min(50, X_test.shape[0])
-                test_size = min(100, X_test.shape[0])
-                
-                background = X_test[:bg_size]
-                X_sample = X_test[:test_size]
-                
-                try:
-                    explainer = shap.DeepExplainer(model, background)
-                    shap_values = explainer.shap_values(X_sample)
-                except Exception:
-                    try:
-                        # Fallback to GradientExplainer
-                        explainer = shap.GradientExplainer(model, background)
-                        shap_values = explainer.shap_values(X_sample)
-                    except Exception:
-                        # Fallback to KernelExplainer (extremely robust model-agnostic fallback)
-                        print("[INFO] Falling back to SHAP KernelExplainer...")
-                        bg_kernel = X_test[:10]
-                        sample_kernel = X_test[:15]
-                        explainer = shap.KernelExplainer(lambda x: predict_proba_model(model, best_dl_name, np.asarray(x).astype(int)), bg_kernel)
-                        shap_values = explainer.shap_values(sample_kernel, nsamples=50)
-                
-                # shap_values shape: (100, 200, 1) or (100, 200)
-                if isinstance(shap_values, list):
-                    shap_values = shap_values[0]
-                
-                # Calculate mean absolute importance per token position
-                mean_abs_shap = np.mean(np.abs(shap_values), axis=(0, 2)) if len(shap_values.shape) == 3 else np.mean(np.abs(shap_values), axis=0)
-                
-                plt.figure(figsize=(12, 5))
-                plt.bar(range(len(mean_abs_shap)), mean_abs_shap, color='crimson')
-                plt.title(f"Mean Absolute SHAP Value per Token Position ({best_dl_name})", fontsize=14)
-                plt.xlabel(f"Token Position (0-{len(mean_abs_shap)-1}; sequences are pre-padded)", fontsize=12)
-                plt.ylabel("Mean |SHAP Value|", fontsize=12)
-                plt.grid(True, alpha=0.3)
-                
+                t_occ = time.time()
+                tok = vectorizer.get("tokenizer") if isinstance(vectorizer, dict) else None
+                if tok is None or not hasattr(tok, "index_word"):
+                    raise RuntimeError("tokenizer with index_word not found in vectorizer.pkl")
+                idx_word = tok.index_word
+                rng_occ = np.random.RandomState(42)
+                n_use = min(300, X_test.shape[0])
+                sel = rng_occ.permutation(X_test.shape[0])[:n_use]
+                Xs = np.asarray(X_test)[sel].astype(np.int64)
+                base = predict_proba_model(model, best_dl_name, Xs)
+                agg_abs, agg_signed, agg_cnt = {}, {}, {}
+                for r in range(Xs.shape[0]):
+                    row = Xs[r]
+                    uniq = [int(t) for t in np.unique(row) if t != 0]
+                    if not uniq:
+                        continue
+                    batch = np.repeat(row[None, :], len(uniq), axis=0)
+                    for j, t in enumerate(uniq):
+                        batch[j, batch[j] == t] = 0
+                    p_occ = predict_proba_model(model, best_dl_name, batch)
+                    delta = float(base[r]) - p_occ  # >0: the word pushes the email toward phishing
+                    for j, t in enumerate(uniq):
+                        agg_abs[t] = agg_abs.get(t, 0.0) + abs(float(delta[j]))
+                        agg_signed[t] = agg_signed.get(t, 0.0) + float(delta[j])
+                        agg_cnt[t] = agg_cnt.get(t, 0) + 1
+                MIN_EMAILS = 5
+                rows = []
+                for t, c in agg_cnt.items():
+                    w = idx_word.get(t, str(t))
+                    if c >= MIN_EMAILS and w != "<OOV>":
+                        rows.append((w, agg_abs[t] / c, agg_signed[t] / c, c))
+                rows.sort(key=lambda z: z[1], reverse=True)
+                top = rows[:20]
+                if not top:
+                    raise RuntimeError("no word reached the minimum email count")
+
+                top_plot = top[::-1]
+                colors = ['crimson' if r[2] > 0 else 'steelblue' for r in top_plot]
+                plt.figure(figsize=(10, 7))
+                plt.barh([r[0] for r in top_plot], [r[1] for r in top_plot], color=colors)
+                plt.xlabel("Mean |change in phishing probability| when the word is removed", fontsize=12)
+                plt.title(f"Word importance by occlusion ({best_dl_name}, {n_use} test emails)\nred: pushes toward phishing, blue: toward legitimate", fontsize=13)
+                plt.grid(True, axis='x', alpha=0.3)
                 plot_path = os.path.join(VIZ_OUTPUT_DIR, "shap_dl_best_model.png").replace("\\", "/")
                 plt.savefig(plot_path, dpi=150, bbox_inches='tight')
                 plt.close()
-                
                 output_json["shap_plots"].append(plot_path)
-                print(f"[INFO] Saved DL SHAP plot to {plot_path}")
+                output_json["dl_importance_info"] = {
+                    "model": best_dl_name, "method": "word occlusion (word -> PAD)", "n_samples": int(n_use),
+                    "min_emails_per_word": MIN_EMAILS, "seconds": round(time.time() - t_occ, 1),
+                    "top_words": [{"word": r[0], "mean_abs_delta": round(r[1], 5), "mean_signed_delta": round(r[2], 5), "emails": int(r[3])} for r in top]
+                }
+                with open(os.path.join(VIZ_OUTPUT_DIR, "dl_word_importance.json"), "w", encoding="utf-8") as jf:
+                    json.dump(output_json["dl_importance_info"], jf, indent=2)
+                print(f"[INFO] Saved DL word-importance plot to {plot_path} ({round(time.time() - t_occ, 1)} s)")
             except Exception as ex:
-                print(f"[WARN] DL SHAP explanation failed: {ex}", file=sys.stderr)
+                print(f"[WARN] DL word-importance failed: {ex}", file=sys.stderr)
 except Exception as e:
     print(f"[WARN] SHAP execution skipped or failed: {e}", file=sys.stderr)
 
@@ -451,24 +479,7 @@ try:
     else:
         # DL mode: load best model and extract embeddings from second-to-last layer
         X_sample = X_test[indices]
-        best_dl_name = None
-        best_score = -1
-        
-        metrics_dict = {}
-        if isinstance(metrics, list):
-            for item in metrics:
-                metrics_dict[item["model_name"]] = item
-        else:
-            metrics_dict = metrics
-            
-        for k, v in metrics_dict.items():
-            acc = v.get("accuracy", 0)
-            if acc > best_score and k != "auto_model":
-                best_score = acc
-                best_dl_name = k
-        if not best_dl_name:
-            best_dl_name = "bilstm"
-            
+        best_dl_name = select_best_dl_model()
         model = load_model_by_name(best_dl_name)
         if model is not None:
             try:

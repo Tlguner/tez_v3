@@ -1,0 +1,129 @@
+{
+  "model": "text_cnn",
+  "method": "word occlusion (word -> PAD)",
+  "n_samples": 300,
+  "min_emails_per_word": 5,
+  "seconds": 2.6,
+  "top_words": [
+    {
+      "word": "2002",
+      "mean_abs_delta": 0.06347,
+      "mean_signed_delta": -0.06347,
+      "emails": 40
+    },
+    {
+      "word": "enron",
+      "mean_abs_delta": 0.06061,
+      "mean_signed_delta": -0.06061,
+      "emails": 39
+    },
+    {
+      "word": "meter",
+      "mean_abs_delta": 0.05795,
+      "mean_signed_delta": -0.05795,
+      "emails": 9
+    },
+    {
+      "word": "i'm",
+      "mean_abs_delta": 0.05102,
+      "mean_signed_delta": -0.05102,
+      "emails": 15
+    },
+    {
+      "word": "kaminski",
+      "mean_abs_delta": 0.04785,
+      "mean_signed_delta": -0.04785,
+      "emails": 9
+    },
+    {
+      "word": "money",
+      "mean_abs_delta": 0.0394,
+      "mean_signed_delta": 0.0394,
+      "emails": 22
+    },
+    {
+      "word": "university",
+      "mean_abs_delta": 0.03844,
+      "mean_signed_delta": -0.03844,
+      "emails": 22
+    },
+    {
+      "word": "million",
+      "mean_abs_delta": 0.0373,
+      "mean_signed_delta": 0.0373,
+      "emails": 12
+    },
+    {
+      "word": "2001",
+      "mean_abs_delta": 0.03403,
+      "mean_signed_delta": -0.03403,
+      "emails": 19
+    },
+    {
+      "word": "thanks",
+      "mean_abs_delta": 0.03312,
+      "mean_signed_delta": -0.03312,
+      "emails": 41
+    },
+    {
+      "word": "company",
+      "mean_abs_delta": 0.03267,
+      "mean_signed_delta": 0.03267,
+      "emails": 24
+    },
+    {
+      "word": "vince",
+      "mean_abs_delta": 0.03036,
+      "mean_signed_delta": -0.03036,
+      "emails": 10
+    },
+    {
+      "word": "free",
+      "mean_abs_delta": 0.03004,
+      "mean_signed_delta": 0.02989,
+      "emails": 37
+    },
+    {
+      "word": "software",
+      "mean_abs_delta": 0.03,
+      "mean_signed_delta": 0.03,
+      "emails": 26
+    },
+    {
+      "word": "you",
+      "mean_abs_delta": 0.02722,
+      "mean_signed_delta": 0.02722,
+      "emails": 161
+    },
+    {
+      "word": "our",
+      "mean_abs_delta": 0.02632,
+      "mean_signed_delta": 0.02632,
+      "emails": 68
+    },
+    {
+      "word": "conference",
+      "mean_abs_delta": 0.02478,
+      "mean_signed_delta": -0.02478,
+      "emails": 19
+    },
+    {
+      "word": "your",
+      "mean_abs_delta": 0.02472,
+      "mean_signed_delta": 0.02472,
+      "emails": 126
+    },
+    {
+      "word": "url",
+      "mean_abs_delta": 0.02442,
+      "mean_signed_delta": -0.02442,
+      "emails": 19
+    },
+    {
+      "word": "t",
+      "mean_abs_delta": 0.02432,
+      "mean_signed_delta": 0.02432,
+      "emails": 36
+    }
+  ]
+}

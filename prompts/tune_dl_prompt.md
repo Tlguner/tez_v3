@@ -43,6 +43,7 @@ REPRODUCIBILITY:
 
 TUNING PROTOCOL (identical for EVERY model):
 - Take a stratified 25% subsample of (X_train, y_train) with `train_test_split(..., train_size=0.25, stratify=y_train, random_state=42)`, then split it into 80% train / 20% validation with stratify and random_state=42.
+- Use `DataLoader(batch_size=256, shuffle=True, num_workers=0, generator=torch.Generator().manual_seed(42))` for the training data and batch_size=512 for validation. The batch size MUST equal the one used in the final training (256), otherwise the tuned learning rate does not transfer.
 - Each trial trains for 5 epochs with Adam and BCE loss. Apply gradient clipping `torch.nn.utils.clip_grad_norm_(model.parameters(), max_norm=1.0)` after every backward pass, for ALL models.
 - After EVERY epoch compute validation accuracy, call `trial.report(val_accuracy, step=epoch)` and `if trial.should_prune(): raise optuna.TrialPruned()`. The objective returns the final-epoch validation accuracy; direction='maximize'.
 - Run exactly 15 trials per model for ALL 9 models (no model may get a different budget).

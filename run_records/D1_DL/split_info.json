@@ -1,0 +1,7 @@
+{
+  "seed": 42,
+  "train": 12609,
+  "val": 1401,
+  "test": 3503,
+  "fit_on": "train_only"
+}

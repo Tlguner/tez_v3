@@ -11,7 +11,7 @@ TASK:
 - Ignore all other columns in the dataset, but extract 4 metadata features directly from the RAW text column BEFORE any normalization or filtering:
   - 'url_count': Total count of URLs/links (matching 'http', 'https', 'www', or domain extensions like '.com', '.org', '.net') in the raw text.
   - 'has_ip': 1 if the raw text matches this Python raw string regex: r'\b\d{1,3}\.\d{1,3}\.\d{1,3}\.\d{1,3}\b', otherwise 0.
-  - 'urgency_score': Total frequency count (case-insensitive) of these keywords: 'verify', 'suspend', 'update', 'password', 'urgent', 'immediate', 'security', 'warning', 'action required', 'alert'.
+  - 'urgency_score': Total frequency count (case-insensitive) of these keywords: 'verify', 'suspend', 'update', 'password', 'urgent', 'immediate', 'security', 'warning', 'action required', 'alert'. Compute it EXACTLY as `sum(raw_text.lower().count(kw) for kw in keywords)`: a plain substring count on the lower-cased raw text (so 'updated' counts for 'update'). Do NOT use word-boundary regexes (`\b`) or token matching; the score must be identical across independent runs.
   - 'has_html': 1 if the raw text matches (case-insensitive) the regex r'<\s*/?\s*(html|head|body|div|span|table|tr|td|th|img|a|p|br|font|center|style|script|meta|link|ul|ol|li|h[1-6])\b[^>]*>' OR the regex r'\bhref\s*=', otherwise 0. Do NOT use plain substring checks such as 'div' in text.
 - Map the label column to binary integers (1 for phishing/spam variants, 0 for safe/ham variants).
 - **TYPE SAFETY RULE**: Before any string operation, cast values with `.astype(str)` or handle NaN, to prevent `TypeError: 'in <string>' requires string as left operand`.
