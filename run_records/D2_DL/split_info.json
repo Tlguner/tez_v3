@@ -1,0 +1,7 @@
+{
+  "seed": 42,
+  "train_size": 65661,
+  "val_size": 6567,
+  "test_size": 16416,
+  "fit_on": "train_only"
+}

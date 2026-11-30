@@ -1,0 +1,129 @@
+{
+  "model": "gru",
+  "method": "word occlusion (word -> PAD)",
+  "n_samples": 300,
+  "min_emails_per_word": 5,
+  "seconds": 1.1,
+  "top_words": [
+    {
+      "word": "custom",
+      "mean_abs_delta": 0.26602,
+      "mean_signed_delta": 0.26602,
+      "emails": 11
+    },
+    {
+      "word": "confirmation",
+      "mean_abs_delta": 0.09651,
+      "mean_signed_delta": -0.09642,
+      "emails": 5
+    },
+    {
+      "word": "2004",
+      "mean_abs_delta": 0.07566,
+      "mean_signed_delta": 0.07566,
+      "emails": 11
+    },
+    {
+      "word": "super",
+      "mean_abs_delta": 0.07067,
+      "mean_signed_delta": 0.07067,
+      "emails": 5
+    },
+    {
+      "word": "sex",
+      "mean_abs_delta": 0.06913,
+      "mean_signed_delta": 0.06913,
+      "emails": 6
+    },
+    {
+      "word": "louise",
+      "mean_abs_delta": 0.03965,
+      "mean_signed_delta": -0.03965,
+      "emails": 7
+    },
+    {
+      "word": "access",
+      "mean_abs_delta": 0.03689,
+      "mean_signed_delta": -0.03689,
+      "emails": 14
+    },
+    {
+      "word": "weight",
+      "mean_abs_delta": 0.03436,
+      "mean_signed_delta": 0.03436,
+      "emails": 5
+    },
+    {
+      "word": "q",
+      "mean_abs_delta": 0.03315,
+      "mean_signed_delta": 0.03315,
+      "emails": 5
+    },
+    {
+      "word": "wrote",
+      "mean_abs_delta": 0.03315,
+      "mean_signed_delta": -0.03315,
+      "emails": 31
+    },
+    {
+      "word": "apr",
+      "mean_abs_delta": 0.03193,
+      "mean_signed_delta": 0.03193,
+      "emails": 6
+    },
+    {
+      "word": "computer",
+      "mean_abs_delta": 0.03151,
+      "mean_signed_delta": 0.03151,
+      "emails": 17
+    },
+    {
+      "word": "interview",
+      "mean_abs_delta": 0.03035,
+      "mean_signed_delta": -0.03035,
+      "emails": 5
+    },
+    {
+      "word": "gain",
+      "mean_abs_delta": 0.02965,
+      "mean_signed_delta": 0.02965,
+      "emails": 7
+    },
+    {
+      "word": "enron",
+      "mean_abs_delta": 0.02954,
+      "mean_signed_delta": -0.02954,
+      "emails": 22
+    },
+    {
+      "word": "reduce",
+      "mean_abs_delta": 0.02949,
+      "mean_signed_delta": -0.02949,
+      "emails": 5
+    },
+    {
+      "word": "xp",
+      "mean_abs_delta": 0.02746,
+      "mean_signed_delta": 0.02746,
+      "emails": 7
+    },
+    {
+      "word": "thank",
+      "mean_abs_delta": 0.02663,
+      "mean_signed_delta": -0.02663,
+      "emails": 13
+    },
+    {
+      "word": "mobile",
+      "mean_abs_delta": 0.02571,
+      "mean_signed_delta": 0.02571,
+      "emails": 8
+    },
+    {
+      "word": "began",
+      "mean_abs_delta": 0.02444,
+      "mean_signed_delta": 0.02444,
+      "emails": 5
+    }
+  ]
+}

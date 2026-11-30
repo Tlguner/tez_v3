@@ -1,0 +1,23 @@
+{
+  "run": "run_D2_DL_2026-11-30_13-19-15",
+  "started": "2026-11-30T10:19:15.936Z",
+  "mode": "DL",
+  "dataset_path": "data/D2_phishing_email.csv",
+  "dataset_md5": "755efff8c9c0f624a0e8134bd3125775",
+  "agent_model": "gemini-3.6-flash",
+  "git_commit": "8c41c029c1f9a99c4084d34a70b04210223affc3",
+  "git_uncommitted_changes": true,
+  "node": "v24.18.0",
+  "python": "C:\\Users\\tolga\\AppData\\Local\\Programs\\Python\\Python311\\python.exe",
+  "scripts": {
+    "01_clean.py": "b1f980c6f6839bb2968ff331fb7a0b96",
+    "02_features.py": "024b6fcfcbf1febb3dd92c294d18c598",
+    "03_tune.py": "215a52442d9b6d3b84720161a30f236e",
+    "04_train.py": "972b32ecedd98873e8bf8088a1fca779",
+    "04_train_healed.py": "8ae8e79daacb019114dcede6ff3ff0d6",
+    "05_eval.py": "3a600d16717bff013ff1f69bf879f5cd",
+    "05_eval_healed.py": "81b7ce6096d70d17ea4d5069b9331315",
+    "06_viz.py": "08cc1c06cff93ef58b572353cf675aba"
+  },
+  "finished": "2026-11-30T23:49:29.944Z"
+}
