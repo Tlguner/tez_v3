@@ -10,6 +10,9 @@ import path from "path";
 import { fileURLToPath } from "url";
 import { execSync } from "child_process";
 import crypto from "crypto";
+import { setGlobalDispatcher, Agent } from "undici";
+
+setGlobalDispatcher(new Agent({ headersTimeout: 15 * 60 * 1000, bodyTimeout: 15 * 60 * 1000 }));
 
 const GLOBAL_TIMEOUT_MS = 48 * 60 * 60 * 1000; // 48 Hours (172800000 ms)
 
@@ -945,10 +948,10 @@ async function runModularPipeline(datasetPath, pipelineMode = "ML") {
     .join(__dirname, "thesis_pipeline/plots")
     .replace(/\\/g, "/");
   const targetPerformancePng = path
-    .join(plotsDir, "model_performance_comparison.png")
+    .join(runDir, "model_performance_comparison.png")
     .replace(/\\/g, "/");
   const targetTimePng = path
-    .join(plotsDir, "model_training_time_comparison.png")
+    .join(runDir, "model_training_time_comparison.png")
     .replace(/\\/g, "/");
 
   let evalResult;
