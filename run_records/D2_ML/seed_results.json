@@ -10,373 +10,361 @@
     "LogisticRegression": [
       {
         "seed": 42,
-        "accuracy": 0.9859,
+        "accuracy": 0.98587,
         "precision": 0.9851,
-        "recall": 0.9879,
-        "f1": 0.9865,
-        "avg_cpu_percent": 136.37,
-        "max_cpu_percent": 200.3,
-        "avg_ram_mb": 331.93,
-        "max_ram_mb": 332.92,
-        "time_s": 8.9591
+        "recall": 0.98786,
+        "f1": 0.98648,
+        "time_s": 3.8627,
+        "avg_cpu_percent": 121.6,
+        "max_cpu_percent": 176.4,
+        "avg_ram_mb": 330.71,
+        "max_ram_mb": 332.42,
+        "avg_ram_private_mb": 1774.27,
+        "max_ram_private_mb": 1775.96
       },
       {
         "seed": 43,
-        "accuracy": 0.9859,
+        "accuracy": 0.98587,
         "precision": 0.9851,
-        "recall": 0.9879,
-        "f1": 0.9865,
-        "avg_cpu_percent": 139.05,
-        "max_cpu_percent": 220.4,
-        "avg_ram_mb": 332.49,
-        "max_ram_mb": 333.51,
-        "time_s": 8.9502
+        "recall": 0.98786,
+        "f1": 0.98648,
+        "time_s": 3.8914,
+        "avg_cpu_percent": 125.0,
+        "max_cpu_percent": 173.6,
+        "avg_ram_mb": 330.79,
+        "max_ram_mb": 332.47,
+        "avg_ram_private_mb": 1774.08,
+        "max_ram_private_mb": 1775.77
       },
       {
         "seed": 44,
-        "accuracy": 0.9859,
+        "accuracy": 0.98587,
         "precision": 0.9851,
-        "recall": 0.9879,
-        "f1": 0.9865,
-        "avg_cpu_percent": 141.61,
-        "max_cpu_percent": 180.3,
-        "avg_ram_mb": 332.69,
-        "max_ram_mb": 333.79,
-        "time_s": 8.5917
+        "recall": 0.98786,
+        "f1": 0.98648,
+        "time_s": 3.8898,
+        "avg_cpu_percent": 123.28,
+        "max_cpu_percent": 173.6,
+        "avg_ram_mb": 330.84,
+        "max_ram_mb": 332.52,
+        "avg_ram_private_mb": 1774.09,
+        "max_ram_private_mb": 1775.78
       },
       {
         "seed": 45,
-        "accuracy": 0.9859,
+        "accuracy": 0.98587,
         "precision": 0.9851,
-        "recall": 0.9879,
-        "f1": 0.9865,
-        "avg_cpu_percent": 132.23,
-        "max_cpu_percent": 197.8,
-        "avg_ram_mb": 332.61,
-        "max_ram_mb": 333.61,
-        "time_s": 8.85
+        "recall": 0.98786,
+        "f1": 0.98648,
+        "time_s": 3.8799,
+        "avg_cpu_percent": 120.0,
+        "max_cpu_percent": 176.4,
+        "avg_ram_mb": 330.84,
+        "max_ram_mb": 332.53,
+        "avg_ram_private_mb": 1774.07,
+        "max_ram_private_mb": 1775.76
       },
       {
         "seed": 46,
-        "accuracy": 0.9859,
+        "accuracy": 0.98587,
         "precision": 0.9851,
-        "recall": 0.9879,
-        "f1": 0.9865,
-        "avg_cpu_percent": 134.58,
-        "max_cpu_percent": 200.3,
-        "avg_ram_mb": 332.54,
-        "max_ram_mb": 333.55,
-        "time_s": 8.7747
+        "recall": 0.98786,
+        "f1": 0.98648,
+        "time_s": 3.8474,
+        "avg_cpu_percent": 123.36,
+        "max_cpu_percent": 176.4,
+        "avg_ram_mb": 330.82,
+        "max_ram_mb": 332.54,
+        "avg_ram_private_mb": 1774.08,
+        "max_ram_private_mb": 1775.8
       }
     ],
     "MultinomialNB": [
       {
         "seed": 42,
-        "accuracy": 0.9608,
-        "precision": 0.9878,
+        "accuracy": 0.96077,
+        "precision": 0.98781,
         "recall": 0.9364,
-        "f1": 0.9614,
-        "avg_cpu_percent": 60.1,
-        "max_cpu_percent": 100.2,
-        "avg_ram_mb": 233.87,
-        "max_ram_mb": 234.38,
-        "time_s": 0.0812
+        "f1": 0.96142,
+        "time_s": 0.0198,
+        "avg_cpu_percent": 50.4,
+        "max_cpu_percent": 50.4,
+        "avg_ram_mb": 232.2,
+        "max_ram_mb": 232.2,
+        "avg_ram_private_mb": 1675.69,
+        "max_ram_private_mb": 1675.69
       },
       {
         "seed": 43,
-        "accuracy": 0.9608,
-        "precision": 0.9878,
+        "accuracy": 0.96077,
+        "precision": 0.98781,
         "recall": 0.9364,
-        "f1": 0.9614,
-        "avg_cpu_percent": 70.1,
-        "max_cpu_percent": 80.1,
-        "avg_ram_mb": 233.78,
-        "max_ram_mb": 234.28,
-        "time_s": 0.0809
+        "f1": 0.96142,
+        "time_s": 0.0194,
+        "avg_cpu_percent": 49.6,
+        "max_cpu_percent": 49.6,
+        "avg_ram_mb": 232.25,
+        "max_ram_mb": 232.25,
+        "avg_ram_private_mb": 1675.68,
+        "max_ram_private_mb": 1675.68
       },
       {
         "seed": 44,
-        "accuracy": 0.9608,
-        "precision": 0.9878,
+        "accuracy": 0.96077,
+        "precision": 0.98781,
         "recall": 0.9364,
-        "f1": 0.9614,
-        "avg_cpu_percent": 70.15,
-        "max_cpu_percent": 100.2,
-        "avg_ram_mb": 234.29,
-        "max_ram_mb": 234.79,
-        "time_s": 0.0815
+        "f1": 0.96142,
+        "time_s": 0.0196,
+        "avg_cpu_percent": 49.6,
+        "max_cpu_percent": 49.6,
+        "avg_ram_mb": 232.87,
+        "max_ram_mb": 232.87,
+        "avg_ram_private_mb": 1675.93,
+        "max_ram_private_mb": 1675.93
       },
       {
         "seed": 45,
-        "accuracy": 0.9608,
-        "precision": 0.9878,
+        "accuracy": 0.96077,
+        "precision": 0.98781,
         "recall": 0.9364,
-        "f1": 0.9614,
-        "avg_cpu_percent": 70.15,
-        "max_cpu_percent": 100.2,
-        "avg_ram_mb": 234.79,
-        "max_ram_mb": 235.29,
-        "time_s": 0.0811
+        "f1": 0.96142,
+        "time_s": 0.0195,
+        "avg_cpu_percent": 24.8,
+        "max_cpu_percent": 24.8,
+        "avg_ram_mb": 232.87,
+        "max_ram_mb": 232.87,
+        "avg_ram_private_mb": 1675.93,
+        "max_ram_private_mb": 1675.93
       },
       {
         "seed": 46,
-        "accuracy": 0.9608,
-        "precision": 0.9878,
+        "accuracy": 0.96077,
+        "precision": 0.98781,
         "recall": 0.9364,
-        "f1": 0.9614,
-        "avg_cpu_percent": 73.0,
-        "max_cpu_percent": 126.0,
-        "avg_ram_mb": 234.29,
-        "max_ram_mb": 234.79,
-        "time_s": 0.077
-      }
-    ],
-    "GaussianNB": [
-      {
-        "seed": 42,
-        "accuracy": 0.9666,
-        "precision": 0.9591,
-        "recall": 0.9776,
-        "f1": 0.9683,
-        "avg_cpu_percent": 138.72,
-        "max_cpu_percent": 184.8,
-        "avg_ram_mb": 8748.66,
-        "max_ram_mb": 11531.46,
-        "time_s": 15.3539
-      },
-      {
-        "seed": 43,
-        "accuracy": 0.9666,
-        "precision": 0.9591,
-        "recall": 0.9776,
-        "f1": 0.9683,
-        "avg_cpu_percent": 134.55,
-        "max_cpu_percent": 184.7,
-        "avg_ram_mb": 8830.54,
-        "max_ram_mb": 11531.47,
-        "time_s": 11.3355
-      },
-      {
-        "seed": 44,
-        "accuracy": 0.9666,
-        "precision": 0.9591,
-        "recall": 0.9776,
-        "f1": 0.9683,
-        "avg_cpu_percent": 128.91,
-        "max_cpu_percent": 180.3,
-        "avg_ram_mb": 8665.29,
-        "max_ram_mb": 11530.96,
-        "time_s": 10.4699
-      },
-      {
-        "seed": 45,
-        "accuracy": 0.9666,
-        "precision": 0.9591,
-        "recall": 0.9776,
-        "f1": 0.9683,
-        "avg_cpu_percent": 134.17,
-        "max_cpu_percent": 180.3,
-        "avg_ram_mb": 8684.55,
-        "max_ram_mb": 11531.41,
-        "time_s": 10.5372
-      },
-      {
-        "seed": 46,
-        "accuracy": 0.9666,
-        "precision": 0.9591,
-        "recall": 0.9776,
-        "f1": 0.9683,
-        "avg_cpu_percent": 131.94,
-        "max_cpu_percent": 180.3,
-        "avg_ram_mb": 8615.96,
-        "max_ram_mb": 11530.72,
-        "time_s": 10.07
+        "f1": 0.96142,
+        "time_s": 0.0196,
+        "avg_cpu_percent": 50.4,
+        "max_cpu_percent": 50.4,
+        "avg_ram_mb": 232.87,
+        "max_ram_mb": 232.87,
+        "avg_ram_private_mb": 1675.93,
+        "max_ram_private_mb": 1675.93
       }
     ],
     "RandomForestClassifier": [
       {
         "seed": 42,
-        "accuracy": 0.984,
+        "accuracy": 0.98398,
         "precision": 0.9789,
-        "recall": 0.9907,
-        "f1": 0.9847,
-        "avg_cpu_percent": 2699.4,
-        "max_cpu_percent": 3659.0,
-        "avg_ram_mb": 487.07,
-        "max_ram_mb": 561.7,
-        "time_s": 45.263
+        "recall": 0.99066,
+        "f1": 0.98475,
+        "time_s": 11.0642,
+        "avg_cpu_percent": 3004.99,
+        "max_cpu_percent": 4032.3,
+        "avg_ram_mb": 479.97,
+        "max_ram_mb": 557.0,
+        "avg_ram_private_mb": 1927.04,
+        "max_ram_private_mb": 2002.8
       },
       {
         "seed": 43,
-        "accuracy": 0.9835,
-        "precision": 0.9787,
-        "recall": 0.99,
-        "f1": 0.9843,
-        "avg_cpu_percent": 2645.31,
-        "max_cpu_percent": 3457.4,
-        "avg_ram_mb": 485.71,
-        "max_ram_mb": 564.14,
-        "time_s": 51.4023
+        "accuracy": 0.98349,
+        "precision": 0.97866,
+        "recall": 0.98996,
+        "f1": 0.98428,
+        "time_s": 11.7838,
+        "avg_cpu_percent": 2995.02,
+        "max_cpu_percent": 4032.3,
+        "avg_ram_mb": 484.87,
+        "max_ram_mb": 564.77,
+        "avg_ram_private_mb": 1932.93,
+        "max_ram_private_mb": 2011.69
       },
       {
         "seed": 44,
         "accuracy": 0.9841,
-        "precision": 0.9795,
-        "recall": 0.9903,
-        "f1": 0.9849,
-        "avg_cpu_percent": 2614.38,
-        "max_cpu_percent": 3391.0,
-        "avg_ram_mb": 481.08,
-        "max_ram_mb": 561.43,
-        "time_s": 52.9208
+        "precision": 0.97946,
+        "recall": 0.99031,
+        "f1": 0.98485,
+        "time_s": 11.7234,
+        "avg_cpu_percent": 2995.07,
+        "max_cpu_percent": 4007.1,
+        "avg_ram_mb": 480.01,
+        "max_ram_mb": 555.58,
+        "avg_ram_private_mb": 1929.86,
+        "max_ram_private_mb": 2004.34
       },
       {
         "seed": 45,
-        "accuracy": 0.9839,
-        "precision": 0.9791,
+        "accuracy": 0.98386,
+        "precision": 0.97911,
         "recall": 0.9902,
-        "f1": 0.9846,
-        "avg_cpu_percent": 2587.3,
-        "max_cpu_percent": 3354.4,
-        "avg_ram_mb": 491.17,
-        "max_ram_mb": 568.3,
-        "time_s": 71.6208
+        "f1": 0.98462,
+        "time_s": 11.7635,
+        "avg_cpu_percent": 3007.19,
+        "max_cpu_percent": 4032.3,
+        "avg_ram_mb": 488.35,
+        "max_ram_mb": 567.57,
+        "avg_ram_private_mb": 1938.61,
+        "max_ram_private_mb": 2015.73
       },
       {
         "seed": 46,
-        "accuracy": 0.9839,
-        "precision": 0.9792,
+        "accuracy": 0.98392,
+        "precision": 0.97923,
         "recall": 0.9902,
-        "f1": 0.9847,
-        "avg_cpu_percent": 2543.25,
-        "max_cpu_percent": 3115.9,
-        "avg_ram_mb": 489.93,
-        "max_ram_mb": 570.59,
-        "time_s": 97.0353
+        "f1": 0.98468,
+        "time_s": 11.8042,
+        "avg_cpu_percent": 2988.4,
+        "max_cpu_percent": 4007.1,
+        "avg_ram_mb": 496.32,
+        "max_ram_mb": 576.87,
+        "avg_ram_private_mb": 1945.17,
+        "max_ram_private_mb": 2024.2
       }
     ],
     "LinearSVC": [
       {
         "seed": 42,
-        "accuracy": 0.9863,
+        "accuracy": 0.98629,
         "precision": 0.985,
         "recall": 0.9888,
         "f1": 0.9869,
-        "avg_cpu_percent": 130.08,
-        "max_cpu_percent": 200.3,
-        "avg_ram_mb": 335.6,
-        "max_ram_mb": 339.09,
-        "time_s": 2.2755
+        "time_s": 0.8854,
+        "avg_cpu_percent": 121.06,
+        "max_cpu_percent": 173.6,
+        "avg_ram_mb": 335.45,
+        "max_ram_mb": 342.48,
+        "avg_ram_private_mb": 1781.21,
+        "max_ram_private_mb": 1788.24
       },
       {
         "seed": 43,
-        "accuracy": 0.9863,
+        "accuracy": 0.98629,
         "precision": 0.985,
         "recall": 0.9888,
         "f1": 0.9869,
-        "avg_cpu_percent": 139.5,
-        "max_cpu_percent": 180.3,
-        "avg_ram_mb": 336.66,
-        "max_ram_mb": 339.94,
-        "time_s": 2.321
+        "time_s": 0.8769,
+        "avg_cpu_percent": 121.17,
+        "max_cpu_percent": 176.4,
+        "avg_ram_mb": 336.87,
+        "max_ram_mb": 343.67,
+        "avg_ram_private_mb": 1782.13,
+        "max_ram_private_mb": 1788.95
       },
       {
         "seed": 44,
-        "accuracy": 0.9863,
+        "accuracy": 0.98629,
         "precision": 0.985,
         "recall": 0.9888,
         "f1": 0.9869,
-        "avg_cpu_percent": 126.32,
-        "max_cpu_percent": 160.3,
-        "avg_ram_mb": 336.42,
-        "max_ram_mb": 340.07,
-        "time_s": 2.3592
+        "time_s": 0.8821,
+        "avg_cpu_percent": 121.5,
+        "max_cpu_percent": 176.4,
+        "avg_ram_mb": 336.12,
+        "max_ram_mb": 343.67,
+        "avg_ram_private_mb": 1781.27,
+        "max_ram_private_mb": 1788.95
       },
       {
         "seed": 45,
-        "accuracy": 0.9863,
+        "accuracy": 0.98629,
         "precision": 0.985,
         "recall": 0.9888,
         "f1": 0.9869,
-        "avg_cpu_percent": 130.75,
-        "max_cpu_percent": 180.3,
-        "avg_ram_mb": 335.72,
-        "max_ram_mb": 339.25,
-        "time_s": 2.1904
+        "time_s": 0.8855,
+        "avg_cpu_percent": 126.73,
+        "max_cpu_percent": 173.6,
+        "avg_ram_mb": 335.28,
+        "max_ram_mb": 342.21,
+        "avg_ram_private_mb": 1779.57,
+        "max_ram_private_mb": 1786.5
       },
       {
         "seed": 46,
-        "accuracy": 0.9863,
+        "accuracy": 0.98629,
         "precision": 0.985,
         "recall": 0.9888,
         "f1": 0.9869,
-        "avg_cpu_percent": 134.59,
-        "max_cpu_percent": 180.3,
-        "avg_ram_mb": 336.58,
-        "max_ram_mb": 339.75,
-        "time_s": 2.3919
+        "time_s": 0.8758,
+        "avg_cpu_percent": 128.64,
+        "max_cpu_percent": 151.2,
+        "avg_ram_mb": 335.91,
+        "max_ram_mb": 342.71,
+        "avg_ram_private_mb": 1779.69,
+        "max_ram_private_mb": 1786.5
       }
     ],
     "SGDClassifier": [
       {
         "seed": 42,
-        "accuracy": 0.9851,
-        "precision": 0.9822,
+        "accuracy": 0.98514,
+        "precision": 0.98216,
         "recall": 0.9895,
-        "f1": 0.9858,
-        "avg_cpu_percent": 128.15,
-        "max_cpu_percent": 140.2,
-        "avg_ram_mb": 244.65,
-        "max_ram_mb": 244.66,
-        "time_s": 0.2799
+        "f1": 0.98582,
+        "time_s": 0.1268,
+        "avg_cpu_percent": 91.6,
+        "max_cpu_percent": 126.0,
+        "avg_ram_mb": 247.61,
+        "max_ram_mb": 247.62,
+        "avg_ram_private_mb": 1691.14,
+        "max_ram_private_mb": 1691.14
       },
       {
         "seed": 43,
-        "accuracy": 0.9849,
+        "accuracy": 0.98489,
         "precision": 0.9807,
-        "recall": 0.9905,
+        "recall": 0.99055,
         "f1": 0.9856,
-        "avg_cpu_percent": 117.34,
-        "max_cpu_percent": 160.3,
-        "avg_ram_mb": 244.67,
-        "max_ram_mb": 244.67,
-        "time_s": 0.3229
+        "time_s": 0.1392,
+        "avg_cpu_percent": 100.13,
+        "max_cpu_percent": 126.0,
+        "avg_ram_mb": 247.62,
+        "max_ram_mb": 247.62,
+        "avg_ram_private_mb": 1691.14,
+        "max_ram_private_mb": 1691.14
       },
       {
         "seed": 44,
-        "accuracy": 0.9847,
-        "precision": 0.9815,
-        "recall": 0.9894,
-        "f1": 0.9854,
-        "avg_cpu_percent": 111.72,
-        "max_cpu_percent": 178.0,
-        "avg_ram_mb": 244.67,
-        "max_ram_mb": 244.67,
-        "time_s": 0.3157
+        "accuracy": 0.98471,
+        "precision": 0.98148,
+        "recall": 0.98938,
+        "f1": 0.98541,
+        "time_s": 0.1376,
+        "avg_cpu_percent": 91.6,
+        "max_cpu_percent": 126.0,
+        "avg_ram_mb": 247.62,
+        "max_ram_mb": 247.62,
+        "avg_ram_private_mb": 1691.14,
+        "max_ram_private_mb": 1691.14
       },
       {
         "seed": 45,
-        "accuracy": 0.9848,
-        "precision": 0.9815,
-        "recall": 0.9896,
-        "f1": 0.9855,
-        "avg_cpu_percent": 124.25,
-        "max_cpu_percent": 140.2,
-        "avg_ram_mb": 244.67,
-        "max_ram_mb": 244.67,
-        "time_s": 0.3218
+        "accuracy": 0.98483,
+        "precision": 0.98148,
+        "recall": 0.98961,
+        "f1": 0.98553,
+        "time_s": 0.1378,
+        "avg_cpu_percent": 83.2,
+        "max_cpu_percent": 124.0,
+        "avg_ram_mb": 247.62,
+        "max_ram_mb": 247.62,
+        "avg_ram_private_mb": 1691.14,
+        "max_ram_private_mb": 1691.14
       },
       {
         "seed": 46,
-        "accuracy": 0.9847,
-        "precision": 0.9816,
-        "recall": 0.9893,
-        "f1": 0.9854,
-        "avg_cpu_percent": 132.93,
-        "max_cpu_percent": 140.2,
-        "avg_ram_mb": 244.67,
-        "max_ram_mb": 244.67,
-        "time_s": 0.3316
+        "accuracy": 0.98471,
+        "precision": 0.98159,
+        "recall": 0.98926,
+        "f1": 0.98541,
+        "time_s": 0.1379,
+        "avg_cpu_percent": 91.53,
+        "max_cpu_percent": 124.0,
+        "avg_ram_mb": 247.62,
+        "max_ram_mb": 247.62,
+        "avg_ram_private_mb": 1691.14,
+        "max_ram_private_mb": 1691.14
       }
     ],
     "VotingClassifier": [
@@ -384,130 +372,222 @@
         "seed": 42,
         "accuracy": 0.988,
         "precision": 0.9872,
-        "recall": 0.9898,
-        "f1": 0.9885,
-        "avg_cpu_percent": 2321.55,
-        "max_cpu_percent": 3211.0,
-        "avg_ram_mb": 2094.79,
-        "max_ram_mb": 2446.95,
-        "time_s": 95.3153
+        "recall": 0.98985,
+        "f1": 0.98852,
+        "time_s": 14.0856,
+        "avg_cpu_percent": 2517.42,
+        "max_cpu_percent": 4032.3,
+        "avg_ram_mb": 2092.96,
+        "max_ram_mb": 2439.08,
+        "avg_ram_private_mb": 3760.04,
+        "max_ram_private_mb": 4077.67
       },
       {
         "seed": 43,
-        "accuracy": 0.9878,
-        "precision": 0.9871,
-        "recall": 0.9896,
-        "f1": 0.9883,
-        "avg_cpu_percent": 2342.47,
-        "max_cpu_percent": 3150.1,
-        "avg_ram_mb": 2457.6,
-        "max_ram_mb": 2752.59,
-        "time_s": 105.0853
+        "accuracy": 0.98782,
+        "precision": 0.98708,
+        "recall": 0.98961,
+        "f1": 0.98834,
+        "time_s": 13.4458,
+        "avg_cpu_percent": 2641.34,
+        "max_cpu_percent": 4032.3,
+        "avg_ram_mb": 2584.28,
+        "max_ram_mb": 2859.29,
+        "avg_ram_private_mb": 4212.95,
+        "max_ram_private_mb": 4387.39
       },
       {
         "seed": 44,
         "accuracy": 0.988,
-        "precision": 0.9873,
-        "recall": 0.9897,
-        "f1": 0.9885,
-        "avg_cpu_percent": 2453.6,
-        "max_cpu_percent": 3203.1,
-        "avg_ram_mb": 2832.4,
-        "max_ram_mb": 3126.97,
-        "time_s": 97.5353
+        "precision": 0.98731,
+        "recall": 0.98973,
+        "f1": 0.98852,
+        "time_s": 13.4752,
+        "avg_cpu_percent": 2586.84,
+        "max_cpu_percent": 4032.3,
+        "avg_ram_mb": 2776.75,
+        "max_ram_mb": 3048.46,
+        "avg_ram_private_mb": 4377.94,
+        "max_ram_private_mb": 4565.16
       },
       {
         "seed": 45,
-        "accuracy": 0.9879,
+        "accuracy": 0.98794,
         "precision": 0.9872,
-        "recall": 0.9897,
-        "f1": 0.9885,
-        "avg_cpu_percent": 2477.13,
-        "max_cpu_percent": 3267.9,
-        "avg_ram_mb": 2196.56,
-        "max_ram_mb": 2678.82,
-        "time_s": 98.7079
+        "recall": 0.98973,
+        "f1": 0.98846,
+        "time_s": 13.6132,
+        "avg_cpu_percent": 2604.76,
+        "max_cpu_percent": 4032.3,
+        "avg_ram_mb": 3186.97,
+        "max_ram_mb": 3460.34,
+        "avg_ram_private_mb": 4759.88,
+        "max_ram_private_mb": 4931.65
       },
       {
         "seed": 46,
         "accuracy": 0.988,
         "precision": 0.9872,
-        "recall": 0.9898,
-        "f1": 0.9885,
-        "avg_cpu_percent": 2532.27,
-        "max_cpu_percent": 3195.1,
-        "avg_ram_mb": 2784.98,
-        "max_ram_mb": 3053.7,
-        "time_s": 106.9232
+        "recall": 0.98985,
+        "f1": 0.98852,
+        "time_s": 13.5893,
+        "avg_cpu_percent": 2610.63,
+        "max_cpu_percent": 4032.3,
+        "avg_ram_mb": 3491.04,
+        "max_ram_mb": 3765.91,
+        "avg_ram_private_mb": 5032.63,
+        "max_ram_private_mb": 5208.09
+      }
+    ],
+    "GaussianNB": [
+      {
+        "seed": 42,
+        "accuracy": 0.96656,
+        "precision": 0.95913,
+        "recall": 0.97759,
+        "f1": 0.96827,
+        "time_s": 6.1614,
+        "avg_cpu_percent": 123.33,
+        "max_cpu_percent": 176.4,
+        "avg_ram_mb": 10513.28,
+        "max_ram_mb": 14282.71,
+        "avg_ram_private_mb": 13501.24,
+        "max_ram_private_mb": 16153.92
+      },
+      {
+        "seed": 43,
+        "accuracy": 0.96656,
+        "precision": 0.95913,
+        "recall": 0.97759,
+        "f1": 0.96827,
+        "time_s": 5.8628,
+        "avg_cpu_percent": 123.44,
+        "max_cpu_percent": 176.4,
+        "avg_ram_mb": 10476.93,
+        "max_ram_mb": 14285.68,
+        "avg_ram_private_mb": 13407.88,
+        "max_ram_private_mb": 16156.88
+      },
+      {
+        "seed": 44,
+        "accuracy": 0.96656,
+        "precision": 0.95913,
+        "recall": 0.97759,
+        "f1": 0.96827,
+        "time_s": 5.9082,
+        "avg_cpu_percent": 123.35,
+        "max_cpu_percent": 176.4,
+        "avg_ram_mb": 10371.72,
+        "max_ram_mb": 14285.95,
+        "avg_ram_private_mb": 13333.44,
+        "max_ram_private_mb": 16156.23
+      },
+      {
+        "seed": 45,
+        "accuracy": 0.96656,
+        "precision": 0.95913,
+        "recall": 0.97759,
+        "f1": 0.96827,
+        "time_s": 5.9249,
+        "avg_cpu_percent": 123.73,
+        "max_cpu_percent": 180.3,
+        "avg_ram_mb": 10345.8,
+        "max_ram_mb": 14284.69,
+        "avg_ram_private_mb": 13377.7,
+        "max_ram_private_mb": 16156.23
+      },
+      {
+        "seed": 46,
+        "accuracy": 0.96656,
+        "precision": 0.95913,
+        "recall": 0.97759,
+        "f1": 0.96827,
+        "time_s": 5.9981,
+        "avg_cpu_percent": 121.69,
+        "max_cpu_percent": 180.3,
+        "avg_ram_mb": 10309.05,
+        "max_ram_mb": 14285.64,
+        "avg_ram_private_mb": 13306.63,
+        "max_ram_private_mb": 16156.23
       }
     ],
     "auto_model": [
       {
         "seed": 42,
         "accuracy": 0.988,
-        "precision": 0.9839,
-        "recall": 0.9932,
-        "f1": 0.9886,
-        "avg_cpu_percent": 1508.37,
+        "precision": 0.98393,
+        "recall": 0.99323,
+        "f1": 0.98856,
+        "time_s": 129.5973,
+        "avg_cpu_percent": 1544.73,
         "max_cpu_percent": 2066.5,
-        "avg_ram_mb": 13424.62,
-        "max_ram_mb": 15264.19,
-        "time_s": 355.0364
+        "avg_ram_mb": 15039.31,
+        "max_ram_mb": 16105.54,
+        "avg_ram_private_mb": 16970.06,
+        "max_ram_private_mb": 17999.16
       },
       {
         "seed": 43,
-        "accuracy": 0.9873,
-        "precision": 0.9827,
-        "recall": 0.9932,
-        "f1": 0.9879,
-        "avg_cpu_percent": 1522.43,
-        "max_cpu_percent": 2066.5,
-        "avg_ram_mb": 12511.47,
-        "max_ram_mb": 13371.12,
-        "time_s": 281.0512
+        "accuracy": 0.98733,
+        "precision": 0.98268,
+        "recall": 0.99323,
+        "f1": 0.98793,
+        "time_s": 128.0065,
+        "avg_cpu_percent": 1570.81,
+        "max_cpu_percent": 2167.3,
+        "avg_ram_mb": 14080.44,
+        "max_ram_mb": 16090.23,
+        "avg_ram_private_mb": 16224.25,
+        "max_ram_private_mb": 17965.01
       },
       {
         "seed": 44,
-        "accuracy": 0.9881,
-        "precision": 0.9833,
-        "recall": 0.9942,
-        "f1": 0.9887,
-        "avg_cpu_percent": 1527.78,
+        "accuracy": 0.98812,
+        "precision": 0.98326,
+        "recall": 0.99417,
+        "f1": 0.98868,
+        "time_s": 126.4998,
+        "avg_cpu_percent": 1565.75,
         "max_cpu_percent": 2066.5,
-        "avg_ram_mb": 12525.56,
-        "max_ram_mb": 13414.92,
-        "time_s": 282.5465
+        "avg_ram_mb": 12445.23,
+        "max_ram_mb": 13434.75,
+        "avg_ram_private_mb": 14887.67,
+        "max_ram_private_mb": 15830.28
       },
       {
         "seed": 45,
-        "accuracy": 0.9879,
-        "precision": 0.9838,
-        "recall": 0.9931,
-        "f1": 0.9884,
-        "avg_cpu_percent": 1529.74,
+        "accuracy": 0.98788,
+        "precision": 0.98382,
+        "recall": 0.99311,
+        "f1": 0.98844,
+        "time_s": 125.4542,
+        "avg_cpu_percent": 1565.21,
         "max_cpu_percent": 2066.5,
-        "avg_ram_mb": 12537.97,
-        "max_ram_mb": 13429.79,
-        "time_s": 313.8446
+        "avg_ram_mb": 12411.53,
+        "max_ram_mb": 13420.57,
+        "avg_ram_private_mb": 14864.64,
+        "max_ram_private_mb": 15817.11
       },
       {
         "seed": 46,
-        "accuracy": 0.9876,
-        "precision": 0.9832,
-        "recall": 0.9932,
-        "f1": 0.9882,
-        "avg_cpu_percent": 1529.52,
+        "accuracy": 0.98763,
+        "precision": 0.98325,
+        "recall": 0.99323,
+        "f1": 0.98821,
+        "time_s": 125.8384,
+        "avg_cpu_percent": 1567.29,
         "max_cpu_percent": 2066.5,
-        "avg_ram_mb": 12532.63,
-        "max_ram_mb": 13432.85,
-        "time_s": 283.2819
+        "avg_ram_mb": 12423.3,
+        "max_ram_mb": 13403.66,
+        "avg_ram_private_mb": 14878.65,
+        "max_ram_private_mb": 15815.32
       }
     ]
   },
   "metrics_mean_std": {
     "LogisticRegression": {
       "accuracy": [
-        0.9859,
+        0.98587,
         0.0
       ],
       "precision": [
@@ -515,41 +595,49 @@
         0.0
       ],
       "recall": [
-        0.9879,
+        0.98786,
         0.0
       ],
       "f1": [
-        0.9865,
+        0.98648,
         0.0
       ],
+      "time_s": [
+        3.87424,
+        0.01687
+      ],
       "avg_cpu_percent": [
-        136.768,
-        3.2922
+        122.648,
+        1.70578
       ],
       "max_cpu_percent": [
-        199.82,
-        12.7209
+        175.28,
+        1.37171
       ],
       "avg_ram_mb": [
-        332.452,
-        0.2695
+        330.8,
+        0.04858
       ],
       "max_ram_mb": [
-        333.476,
-        0.294
+        332.496,
+        0.04499
       ],
-      "time_s": [
-        8.8251,
-        0.1351
+      "avg_ram_private_mb": [
+        1774.118,
+        0.07626
+      ],
+      "max_ram_private_mb": [
+        1775.814,
+        0.07419
       ]
     },
     "MultinomialNB": {
       "accuracy": [
-        0.9608,
+        0.96077,
         0.0
       ],
       "precision": [
-        0.9878,
+        0.98781,
         0.0
       ],
       "recall": [
@@ -557,109 +645,87 @@
         0.0
       ],
       "f1": [
-        0.9614,
+        0.96142,
         0.0
-      ],
-      "avg_cpu_percent": [
-        68.7,
-        4.4411
-      ],
-      "max_cpu_percent": [
-        101.34,
-        14.5819
-      ],
-      "avg_ram_mb": [
-        234.204,
-        0.3604
-      ],
-      "max_ram_mb": [
-        234.706,
-        0.3586
       ],
       "time_s": [
-        0.0803,
-        0.0017
-      ]
-    },
-    "GaussianNB": {
-      "accuracy": [
-        0.9666,
-        0.0
-      ],
-      "precision": [
-        0.9591,
-        0.0
-      ],
-      "recall": [
-        0.9776,
-        0.0
-      ],
-      "f1": [
-        0.9683,
-        0.0
+        0.01958,
+        0.00013
       ],
       "avg_cpu_percent": [
-        133.658,
-        3.2304
+        44.96,
+        10.08635
       ],
       "max_cpu_percent": [
-        182.08,
-        2.1803
+        44.96,
+        10.08635
       ],
       "avg_ram_mb": [
-        8709.0,
-        74.1751
+        232.612,
+        0.31638
       ],
       "max_ram_mb": [
-        11531.204,
-        0.3074
+        232.612,
+        0.31638
       ],
-      "time_s": [
-        11.5533,
-        1.9441
+      "avg_ram_private_mb": [
+        1675.832,
+        0.12007
+      ],
+      "max_ram_private_mb": [
+        1675.832,
+        0.12007
       ]
     },
     "RandomForestClassifier": {
       "accuracy": [
-        0.9839,
-        0.0002
+        0.98387,
+        0.00021
       ],
       "precision": [
-        0.9791,
-        0.0003
+        0.97907,
+        0.00027
       ],
       "recall": [
-        0.9903,
-        0.0002
+        0.99027,
+        0.00023
       ],
       "f1": [
-        0.9846,
-        0.0002
-      ],
-      "avg_cpu_percent": [
-        2617.928,
-        52.754
-      ],
-      "max_cpu_percent": [
-        3395.54,
-        175.014
-      ],
-      "avg_ram_mb": [
-        486.992,
-        3.5409
-      ],
-      "max_ram_mb": [
-        565.232,
-        3.6399
+        0.98464,
+        0.00019
       ],
       "time_s": [
-        63.6484,
-        18.8749
+        11.62782,
+        0.28307
+      ],
+      "avg_cpu_percent": [
+        2998.134,
+        6.96924
+      ],
+      "max_cpu_percent": [
+        4022.22,
+        12.34543
+      ],
+      "avg_ram_mb": [
+        485.904,
+        6.09092
+      ],
+      "max_ram_mb": [
+        564.358,
+        7.72309
+      ],
+      "avg_ram_private_mb": [
+        1934.722,
+        6.48291
+      ],
+      "max_ram_private_mb": [
+        2011.752,
+        7.82122
       ]
     },
     "LinearSVC": {
       "accuracy": [
-        0.9863,
+        0.98629,
         0.0
       ],
       "precision": [
@@ -674,139 +740,217 @@
         0.9869,
         0.0
       ],
+      "time_s": [
+        0.88114,
+        0.00411
+      ],
       "avg_cpu_percent": [
-        132.248,
-        4.4758
+        123.82,
+        3.2163
       ],
       "max_cpu_percent": [
-        180.3,
-        12.6491
+        170.24,
+        9.602
       ],
       "avg_ram_mb": [
-        336.196,
-        0.446
+        335.926,
+        0.56088
       ],
       "max_ram_mb": [
-        339.62,
-        0.3846
+        342.948,
+        0.61039
       ],
-      "time_s": [
-        2.3076,
-        0.0703
+      "avg_ram_private_mb": [
+        1780.774,
+        0.9899
+      ],
+      "max_ram_private_mb": [
+        1787.828,
+        1.11487
       ]
     },
     "SGDClassifier": {
       "accuracy": [
-        0.9848,
-        0.0001
+        0.98486,
+        0.00016
       ],
       "precision": [
-        0.9815,
-        0.0005
+        0.98148,
+        0.00047
       ],
       "recall": [
-        0.9897,
-        0.0004
+        0.98966,
+        0.00046
       ],
       "f1": [
-        0.9855,
-        0.0001
-      ],
-      "avg_cpu_percent": [
-        122.878,
-        7.5616
-      ],
-      "max_cpu_percent": [
-        151.78,
-        15.2471
-      ],
-      "avg_ram_mb": [
-        244.666,
-        0.008
-      ],
-      "max_ram_mb": [
-        244.668,
-        0.004
+        0.98555,
+        0.00015
       ],
       "time_s": [
-        0.3144,
-        0.018
+        0.13586,
+        0.00456
+      ],
+      "avg_cpu_percent": [
+        91.612,
+        5.35397
+      ],
+      "max_cpu_percent": [
+        125.2,
+        0.9798
+      ],
+      "avg_ram_mb": [
+        247.618,
+        0.004
+      ],
+      "max_ram_mb": [
+        247.62,
+        0.0
+      ],
+      "avg_ram_private_mb": [
+        1691.14,
+        0.0
+      ],
+      "max_ram_private_mb": [
+        1691.14,
+        0.0
       ]
     },
     "VotingClassifier": {
       "accuracy": [
-        0.9879,
-        0.0001
+        0.98795,
+        7e-05
       ],
       "precision": [
         0.9872,
-        0.0001
+        7e-05
       ],
       "recall": [
-        0.9897,
-        0.0001
+        0.98975,
+        9e-05
       ],
       "f1": [
-        0.9885,
-        0.0001
-      ],
-      "avg_cpu_percent": [
-        2425.404,
-        80.6903
-      ],
-      "max_cpu_percent": [
-        3205.44,
-        37.7016
-      ],
-      "avg_ram_mb": [
-        2473.266,
-        298.7302
-      ],
-      "max_ram_mb": [
-        2811.806,
-        249.8611
+        0.98847,
+        7e-05
       ],
       "time_s": [
-        100.7134,
-        4.493
+        13.64182,
+        0.23096
+      ],
+      "avg_cpu_percent": [
+        2592.198,
+        41.31086
+      ],
+      "max_cpu_percent": [
+        4032.3,
+        0.0
+      ],
+      "avg_ram_mb": [
+        2826.4,
+        483.89637
+      ],
+      "max_ram_mb": [
+        3114.616,
+        462.52045
+      ],
+      "avg_ram_private_mb": [
+        4428.688,
+        440.60015
+      ],
+      "max_ram_private_mb": [
+        4633.992,
+        398.30475
+      ]
+    },
+    "GaussianNB": {
+      "accuracy": [
+        0.96656,
+        0.0
+      ],
+      "precision": [
+        0.95913,
+        0.0
+      ],
+      "recall": [
+        0.97759,
+        0.0
+      ],
+      "f1": [
+        0.96827,
+        0.0
+      ],
+      "time_s": [
+        5.97108,
+        0.10465
+      ],
+      "avg_cpu_percent": [
+        123.108,
+        0.72328
+      ],
+      "max_cpu_percent": [
+        177.96,
+        1.9106
+      ],
+      "avg_ram_mb": [
+        10403.356,
+        78.36271
+      ],
+      "max_ram_mb": [
+        14284.934,
+        1.19104
+      ],
+      "avg_ram_private_mb": [
+        13385.378,
+        67.65811
+      ],
+      "max_ram_private_mb": [
+        16155.898,
+        1.02054
       ]
     },
     "auto_model": {
       "accuracy": [
-        0.9878,
-        0.0003
+        0.98779,
+        0.00028
       ],
       "precision": [
-        0.9834,
-        0.0004
+        0.98339,
+        0.00045
       ],
       "recall": [
-        0.9934,
-        0.0004
+        0.99339,
+        0.00039
       ],
       "f1": [
-        0.9884,
-        0.0003
-      ],
-      "avg_cpu_percent": [
-        1523.568,
-        8.0441
-      ],
-      "max_cpu_percent": [
-        2066.5,
-        0.0
-      ],
-      "avg_ram_mb": [
-        12706.45,
-        359.1951
-      ],
-      "max_ram_mb": [
-        13782.574,
-        741.1361
+        0.98836,
+        0.00027
       ],
       "time_s": [
-        303.1521,
-        28.6851
+        127.07924,
+        1.53079
+      ],
+      "avg_cpu_percent": [
+        1562.758,
+        9.22331
+      ],
+      "max_cpu_percent": [
+        2086.66,
+        40.32
+      ],
+      "avg_ram_mb": [
+        13279.962,
+        1088.1996
+      ],
+      "max_ram_mb": [
+        14490.95,
+        1312.10279
+      ],
+      "avg_ram_private_mb": [
+        15565.054,
+        875.11834
+      ],
+      "max_ram_private_mb": [
+        16685.376,
+        1058.82615
       ]
     }
   }

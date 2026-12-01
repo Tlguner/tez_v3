@@ -3,354 +3,329 @@ import sys
 import json
 import re
 import numpy as np
+import matplotlib
+matplotlib.use('Agg')
 import matplotlib.pyplot as plt
 import seaborn as sns
 from sklearn.metrics import (
-    accuracy_score,
-    precision_score,
-    recall_score,
-    f1_score,
-    roc_curve,
-    roc_auc_score,
-    confusion_matrix
+    accuracy_score, precision_score, recall_score, f1_score,
+    roc_curve, roc_auc_score, confusion_matrix
 )
 
-def sanitize_model_name(name: str) -> str:
-    """Strips parenthetical details, spaces, and special characters to produce a short clean identifier."""
-    clean = re.sub(r'\(.*?\)', '', name)
-    clean = re.sub(r'[^a-zA-Z0-9_]', '', clean.strip())
-    return clean
-
-def format_display_name(raw_name: str, description: str = "") -> str:
-    """Formats raw model names into detailed academic display names including underlying sub-models."""
+def format_model_name(raw_name, description=""):
+    """
+    Dynamically format model names for composite/ensemble and auto models.
+    """
     if raw_name == "VotingClassifier":
         return "VotingClassifier (LR + RF + SVC)"
     elif raw_name == "auto_model":
-        return "auto_model (HistGradientBoosting)"
+        if "HistGradientBoosting" in description:
+            return "auto_model (HistGradientBoosting)"
+        elif "CNN" in description or "BiGRU" in description:
+            return "auto_model (CNN + BiGRU)"
+        else:
+            return "auto_model (HistGradientBoosting)"
     elif raw_name == "hybrid":
-        return "ML-Hybrid Ensemble (LR + RF + SVC)"
+        return "HybridClassifier (ML + DL)"
     return raw_name
+
+def sanitize_filename(name):
+    """
+    Sanitize model name to short alphanumeric string for filename safety.
+    """
+    clean = re.sub(r'\(.*?\)', '', name)
+    clean = re.sub(r'[^a-zA-Z0-9_]', '_', clean)
+    clean = re.sub(r'_+', '_', clean).strip('_')
+    return clean if clean else "model"
 
 def main():
     try:
+        # ---------------------------------------------------------
+        # Configuration & Input Data Setup
+        # ---------------------------------------------------------
         pipeline_mode = "ML"
-        trained_models_raw = [
-            "LogisticRegression",
-            "MultinomialNB",
-            "GaussianNB",
-            "RandomForestClassifier",
-            "LinearSVC",
-            "SGDClassifier",
-            "VotingClassifier",
-            "auto_model"
-        ]
-
-        test_labels_path = "C:/TU/deu/tez_v3/thesis_pipeline/ML/runs/run_D2_ML_2026-11-29_02-38-30/y_test.npy"
+        trained_models = ["LogisticRegression","MultinomialNB","RandomForestClassifier","LinearSVC","SGDClassifier","VotingClassifier","GaussianNB","auto_model"]
+        y_test_path = "C:/TU/deu/tez_v3/thesis_pipeline/ML/runs/run_D2_ML_2026-11-29_02-38-30/y_test.npy"
         models_dir = "C:/TU/deu/tez_v3/thesis_pipeline/ML/runs/run_D2_ML_2026-11-29_02-38-30/models"
         roc_json_path = "C:/TU/deu/tez_v3/thesis_pipeline/ML/runs/run_D2_ML_2026-11-29_02-38-30/roc_curve_data.json"
         results_json_path = "C:/TU/deu/tez_v3/thesis_pipeline/ML/runs/run_D2_ML_2026-11-29_02-38-30/auto_ML_results.json"
         
         roc_plot_path = "C:/TU/deu/tez_v3/thesis_pipeline/ML/runs/run_D2_ML_2026-11-29_02-38-30/roc_curve.png"
         cm_plot_path = "C:/TU/deu/tez_v3/thesis_pipeline/ML/runs/run_D2_ML_2026-11-29_02-38-30/confusion_matrix.png"
-        performance_plot_path = "C:/TU/deu/tez_v3/thesis_pipeline/plots/model_performance_comparison.png"
-        time_plot_path = "C:/TU/deu/tez_v3/thesis_pipeline/plots/model_training_time_comparison.png"
+        performance_plot_path = "C:/TU/deu/tez_v3/thesis_pipeline/ML/runs/run_D2_ML_2026-11-29_02-38-30/model_performance_comparison.png"
+        time_plot_path = "C:/TU/deu/tez_v3/thesis_pipeline/ML/runs/run_D2_ML_2026-11-29_02-38-30/model_training_time_comparison.png"
         resource_plot_path = "C:/TU/deu/tez_v3/thesis_pipeline/ML/runs/run_D2_ML_2026-11-29_02-38-30/model_resource_comparison.png"
 
-        training_metrics = {
-            "LogisticRegression": {"accuracy": 0.9859, "precision": 0.9851, "recall": 0.9879, "f1": 0.9865, "avg_cpu_percent": 136.37, "max_cpu_percent": 200.3, "avg_ram_mb": 331.93, "max_ram_mb": 332.92, "time_s": 8.9591, "description": "L2 Logistic Regression with parameters {'C': 609.5837140370901, 'solver': 'liblinear'}"},
-            "MultinomialNB": {"accuracy": 0.9608, "precision": 0.9878, "recall": 0.9364, "f1": 0.9614, "avg_cpu_percent": 60.1, "max_cpu_percent": 100.2, "avg_ram_mb": 233.87, "max_ram_mb": 234.38, "time_s": 0.0812, "description": "Multinomial Naive Bayes with smoothing alpha {'alpha': 8.632008168602535e-05}"},
-            "GaussianNB": {"accuracy": 0.9666, "precision": 0.9591, "recall": 0.9776, "f1": 0.9683, "avg_cpu_percent": 138.72, "max_cpu_percent": 184.8, "avg_ram_mb": 8748.66, "max_ram_mb": 11531.46, "time_s": 15.3539, "description": "Gaussian Naive Bayes with variance smoothing {'var_smoothing': 0.027381991013613997}"},
-            "RandomForestClassifier": {"accuracy": 0.984, "precision": 0.9789, "recall": 0.9907, "f1": 0.9847, "avg_cpu_percent": 2699.4, "max_cpu_percent": 3659.0, "avg_ram_mb": 487.07, "max_ram_mb": 561.7, "time_s": 45.263, "description": "Random Forest Classifier with parameters {'n_estimators': 351, 'max_depth': 82, 'min_samples_split': 10}"},
-            "LinearSVC": {"accuracy": 0.9863, "precision": 0.985, "recall": 0.9888, "f1": 0.9869, "avg_cpu_percent": 130.08, "max_cpu_percent": 200.3, "avg_ram_mb": 335.6, "max_ram_mb": 339.09, "time_s": 2.2755, "description": "Linear Support Vector Classifier with parameters {'C': 2.444474517718063}"},
-            "SGDClassifier": {"accuracy": 0.9851, "precision": 0.9822, "recall": 0.9895, "f1": 0.9858, "avg_cpu_percent": 128.15, "max_cpu_percent": 140.2, "avg_ram_mb": 244.65, "max_ram_mb": 244.66, "time_s": 0.2799, "description": "Stochastic Gradient Descent Classifier with parameters {'alpha': 5.9475783498842156e-05, 'loss': 'hinge'}"},
-            "VotingClassifier": {"accuracy": 0.988, "precision": 0.9872, "recall": 0.9898, "f1": 0.9885, "avg_cpu_percent": 2321.55, "max_cpu_percent": 3211.0, "avg_ram_mb": 2094.79, "max_ram_mb": 2446.95, "time_s": 95.3153, "description": "LogisticRegression + RandomForestClassifier + LinearSVC: Soft voting hybrid ensemble combining LogisticRegression ({'C': 609.5837140370901, 'solver': 'liblinear'}), RandomForestClassifier ({'n_estimators': 351, 'max_depth': 82, 'min_samples_split': 10}), and CalibratedClassifierCV(LinearSVC({'C': 2.444474517718063}), method='sigmoid', cv=3)"},
-            "auto_model": {"accuracy": 0.988, "precision": 0.9839, "recall": 0.9932, "f1": 0.9886, "avg_cpu_percent": 1508.37, "max_cpu_percent": 2066.5, "avg_ram_mb": 13424.62, "max_ram_mb": 15264.19, "time_s": 355.0364, "description": "HistGradientBoostingClassifier with parameters {'learning_rate': 0.14762814393544113, 'max_iter': 230, 'max_depth': 12}. Histogram-based gradient boosting converts sparse features to dense sub-matrices locally to effectively capture non-linear interactions and feature dependencies in high-dimensional text data."}
-        }
-
-        # 1. Load Test Labels
-        if not os.path.exists(test_labels_path):
-            raise FileNotFoundError(f"Test labels file not found: {test_labels_path}")
-        y_test = np.ravel(np.load(test_labels_path)).astype(int)
+        training_metrics = {"LogisticRegression":{"seed":42,"accuracy":0.98587,"precision":0.9851,"recall":0.98786,"f1":0.98648,"time_s":3.8627,"avg_cpu_percent":121.6,"max_cpu_percent":176.4,"avg_ram_mb":330.71,"max_ram_mb":332.42,"avg_ram_private_mb":1774.27,"max_ram_private_mb":1775.96,"description":"LogisticRegression with tuned parameters: {'C': 609.5837140370901, 'solver': 'liblinear'}."},"MultinomialNB":{"seed":42,"accuracy":0.96077,"precision":0.98781,"recall":0.9364,"f1":0.96142,"time_s":0.0198,"avg_cpu_percent":50.4,"max_cpu_percent":50.4,"avg_ram_mb":232.2,"max_ram_mb":232.2,"avg_ram_private_mb":1675.69,"max_ram_private_mb":1675.69,"description":"MultinomialNB with tuned parameters: {'alpha': 8.632008168602535e-05}."},"RandomForestClassifier":{"seed":42,"accuracy":0.98398,"precision":0.9789,"recall":0.99066,"f1":0.98475,"time_s":11.0642,"avg_cpu_percent":3004.99,"max_cpu_percent":4032.3,"avg_ram_mb":479.97,"max_ram_mb":557,"avg_ram_private_mb":1927.04,"max_ram_private_mb":2002.8,"description":"RandomForestClassifier with tuned parameters: {'n_estimators': 351, 'max_depth': 82, 'min_samples_split': 10}."},"LinearSVC":{"seed":42,"accuracy":0.98629,"precision":0.985,"recall":0.9888,"f1":0.9869,"time_s":0.8854,"avg_cpu_percent":121.06,"max_cpu_percent":173.6,"avg_ram_mb":335.45,"max_ram_mb":342.48,"avg_ram_private_mb":1781.21,"max_ram_private_mb":1788.24,"description":"LinearSVC with tuned parameters: {'C': 2.444474517718063}."},"SGDClassifier":{"seed":42,"accuracy":0.98514,"precision":0.98216,"recall":0.9895,"f1":0.98582,"time_s":0.1268,"avg_cpu_percent":91.6,"max_cpu_percent":126,"avg_ram_mb":247.61,"max_ram_mb":247.62,"avg_ram_private_mb":1691.14,"max_ram_private_mb":1691.14,"description":"SGDClassifier with tuned parameters: {'alpha': 5.9475783498842156e-05, 'loss': 'hinge'}."},"VotingClassifier":{"seed":42,"accuracy":0.988,"precision":0.9872,"recall":0.98985,"f1":0.98852,"time_s":14.0856,"avg_cpu_percent":2517.42,"max_cpu_percent":4032.3,"avg_ram_mb":2092.96,"max_ram_mb":2439.08,"avg_ram_private_mb":3760.04,"max_ram_private_mb":4077.67,"description":"VotingClassifier soft ensemble combining 3 base estimators: 1) LogisticRegression({'C': 609.5837140370901, 'solver': 'liblinear'}), 2) RandomForestClassifier({'n_estimators': 351, 'max_depth': 82, 'min_samples_split': 10}), and 3) CalibratedClassifierCV(LinearSVC({'C': 2.444474517718063}), method='sigmoid', cv=3)."},"GaussianNB":{"seed":42,"accuracy":0.96656,"precision":0.95913,"recall":0.97759,"f1":0.96827,"time_s":6.1614,"avg_cpu_percent":123.33,"max_cpu_percent":176.4,"avg_ram_mb":10513.28,"max_ram_mb":14282.71,"avg_ram_private_mb":13501.24,"max_ram_private_mb":16153.92,"description":"GaussianNB with tuned parameters: {'var_smoothing': 0.027381991013613997}."},"auto_model":{"seed":42,"accuracy":0.988,"precision":0.98393,"recall":0.99323,"f1":0.98856,"time_s":129.5973,"avg_cpu_percent":1544.73,"max_cpu_percent":2066.5,"avg_ram_mb":15039.31,"max_ram_mb":16105.54,"avg_ram_private_mb":16970.06,"max_ram_private_mb":17999.16,"description":"HistGradientBoostingClassifier with tuned parameters: {'learning_rate': 0.14762814393544113, 'max_iter': 230, 'max_depth': 12}. Gradient boosting on dense TF-IDF representations enables tree ensembles to split on continuous feature frequency boundaries, capturing non-linear interactions between key vocabulary terms that linear baselines may miss."}}
 
         run_dir = os.path.dirname(os.path.abspath(models_dir))
-        predictions_dir = os.path.join(run_dir, "predictions")
+        
+        # Load test labels
+        if not os.path.exists(y_test_path):
+            raise FileNotFoundError(f"Test labels file not found: {y_test_path}")
+        y_test = np.ravel(np.load(y_test_path)).astype(int)
 
-        # 2. Check Seed Results JSON
+        # Check for multi-seed results file
         seed_results_path = os.path.join(run_dir, "seed_results.json")
         seed_data = None
         if os.path.exists(seed_results_path):
             with open(seed_results_path, "r", encoding="utf-8") as f:
-                seed_data = json.load(f)
+                seed_data = json.load(f).get("metrics_mean_std", {})
 
+        # Storage for evaluation results
         results_summary = {}
         roc_data = {}
-        confusion_matrices = {}
-
-        # 3. Process each trained model
-        for raw_model_name in trained_models_raw:
-            pred_path = os.path.join(predictions_dir, f"{raw_model_name}_seed42.npz")
+        model_cms = {}
+        
+        # Process each model sequentially
+        for raw_model_name in trained_models:
+            pred_path = os.path.join(run_dir, "predictions", f"{raw_model_name}_seed42.npz")
             if not os.path.exists(pred_path):
                 raise FileNotFoundError(f"Prediction file missing for model '{raw_model_name}': {pred_path}")
             
-            data = np.load(pred_path)
-            pred = data["pred"]
-            proba = data["proba"]
-
+            data_npz = np.load(pred_path)
+            if 'pred' not in data_npz or 'proba' not in data_npz:
+                raise KeyError(f"Prediction file {pred_path} must contain 'pred' and 'proba' arrays.")
+            
+            pred = np.ravel(data_npz['pred'])
+            proba = np.ravel(data_npz['proba'])
+            
             if len(pred) != len(y_test):
-                raise ValueError(f"Length mismatch for model '{raw_model_name}': pred len {len(pred)} != y_test len {len(y_test)}")
+                raise ValueError(f"Mismatch in length between predictions ({len(pred)}) and y_test ({len(y_test)}) for {raw_model_name}")
 
-            # Metrics evaluation
+            # Compute evaluation metrics
             acc = float(accuracy_score(y_test, pred))
-            prec = float(precision_score(y_test, pred, pos_label=1, zero_division=0))
-            rec = float(recall_score(y_test, pred, pos_label=1, zero_division=0))
-            f1 = float(f1_score(y_test, pred, pos_label=1, zero_division=0))
+            prec = float(precision_score(y_test, pred, zero_division=0))
+            rec = float(recall_score(y_test, pred, zero_division=0))
+            f1 = float(f1_score(y_test, pred, zero_division=0))
             
             fpr, tpr, _ = roc_curve(y_test, proba)
             auc_val = float(roc_auc_score(y_test, proba))
-
-            # Hardware and training metrics lookup
-            meta = training_metrics.get(raw_model_name, {})
-            desc = meta.get("description", "")
-            display_name = format_display_name(raw_model_name, desc)
-
-            # Confusion Matrix calculation
             cm = confusion_matrix(y_test, pred)
-            confusion_matrices[display_name] = (cm, raw_model_name)
 
-            # Build Metrics Summary JSON entry
+            # Metadata and HW resources
+            hw_info = training_metrics.get(raw_model_name, {})
+            desc = hw_info.get("description", f"{raw_model_name} model.")
+            fmt_name = format_model_name(raw_model_name, desc)
+            
             model_entry = {
-                "model_name": display_name,
-                "accuracy": acc,
-                "precision": prec,
-                "recall": rec,
-                "f1_score": f1,
-                "auc": auc_val,
-                "time_s": float(meta.get("time_s", 0.0)),
-                "avg_cpu_percent": float(meta.get("avg_cpu_percent", 0.0)),
-                "max_cpu_percent": float(meta.get("max_cpu_percent", 0.0)),
-                "avg_ram_mb": float(meta.get("avg_ram_mb", 0.0)),
-                "max_ram_mb": float(meta.get("max_ram_mb", 0.0)),
+                "model_name": fmt_name,
+                "accuracy": round(acc, 5),
+                "precision": round(prec, 5),
+                "recall": round(rec, 5),
+                "f1_score": round(f1, 5),
+                "auc": round(auc_val, 5),
+                "time_s": hw_info.get("time_s", 0.0),
+                "avg_cpu_percent": hw_info.get("avg_cpu_percent", 0.0),
+                "max_cpu_percent": hw_info.get("max_cpu_percent", 0.0),
+                "avg_ram_mb": hw_info.get("avg_ram_mb", 0.0),
+                "max_ram_mb": hw_info.get("max_ram_mb", 0.0),
                 "description": desc
             }
 
             if seed_data is not None:
-                metrics_std = seed_data.get("metrics_mean_std", {})
-                if raw_model_name not in metrics_std:
-                    raise KeyError(f"Model '{raw_model_name}' missing from seed_results.json metrics_mean_std.")
-                
-                m_dict = metrics_std[raw_model_name]
-                model_entry["accuracy_mean"] = float(m_dict["accuracy"][0])
-                model_entry["accuracy_std"] = float(m_dict["accuracy"][1])
-                model_entry["f1_mean"] = float(m_dict["f1"][0])
-                model_entry["f1_std"] = float(m_dict["f1"][1])
-                model_entry["precision_mean"] = float(m_dict["precision"][0])
-                model_entry["precision_std"] = float(m_dict["precision"][1])
-                model_entry["recall_mean"] = float(m_dict["recall"][0])
-                model_entry["recall_std"] = float(m_dict["recall"][1])
+                if raw_model_name not in seed_data:
+                    raise KeyError(f"Model '{raw_model_name}' missing from seed_results.json metrics_mean_std")
+                m_stats = seed_data[raw_model_name]
+                model_entry.update({
+                    "accuracy_mean": m_stats["accuracy"][0],
+                    "accuracy_std": m_stats["accuracy"][1],
+                    "f1_mean": m_stats["f1"][0],
+                    "f1_std": m_stats["f1"][1],
+                    "precision_mean": m_stats["precision"][0],
+                    "precision_std": m_stats["precision"][1],
+                    "recall_mean": m_stats["recall"][0],
+                    "recall_std": m_stats["recall"][1]
+                })
 
-            results_summary[display_name] = model_entry
-
-            # ROC Data JSON entry
-            roc_data[display_name] = {
-                "fpr": [float(x) for x in fpr],
-                "tpr": [float(x) for x in tpr],
-                "auc": auc_val
+            results_summary[fmt_name] = model_entry
+            roc_data[fmt_name] = {
+                "fpr": fpr.tolist(),
+                "tpr": tpr.tolist(),
+                "auc": round(auc_val, 5)
             }
+            model_cms[fmt_name] = (cm, raw_model_name)
 
-        # 4. Save JSON Files
-        os.makedirs(os.path.dirname(results_json_path), exist_ok=True)
+        # ---------------------------------------------------------
+        # Save JSON Outputs
+        # ---------------------------------------------------------
         with open(results_json_path, "w", encoding="utf-8") as f:
             json.dump(results_summary, f, indent=2)
-
-        os.makedirs(os.path.dirname(roc_json_path), exist_ok=True)
+            
         with open(roc_json_path, "w", encoding="utf-8") as f:
             json.dump(roc_data, f, indent=2)
 
-        # Matplotlib global style settings for academic publications
-        sns.set_theme(style="whitegrid", font="sans-serif")
-        palette = sns.color_palette("deep")
+        # Set plot style globally
+        sns.set_theme(style="whitegrid", palette="deep")
+        plt.rcParams.update({"font.sans-serif": "Arial", "font.family": "sans-serif"})
 
-        # 5. Plot ROC Curves
+        # ---------------------------------------------------------
+        # 1. ROC Curves Plot
+        # ---------------------------------------------------------
         plt.figure(figsize=(9, 7))
-        for idx, (d_name, r_info) in enumerate(roc_data.items()):
-            plt.plot(
-                r_info["fpr"], 
-                r_info["tpr"], 
-                lw=2, 
-                label=f"{d_name} (AUC = {r_info['auc']:.4f})"
-            )
-        plt.plot([0, 1], [0, 1], color="gray", linestyle="--", lw=1.5, label="Random Classifier")
+        for fmt_name, rdata in roc_data.items():
+            plt.plot(rdata["fpr"], rdata["tpr"], lw=2, label=f"{fmt_name} (AUC = {rdata['auc']:.4f})")
+        
+        plt.plot([0, 1], [0, 1], color="gray", lw=1.5, linestyle="--", label="Random Classifier")
         plt.xlim([-0.01, 1.01])
         plt.ylim([-0.01, 1.01])
-        plt.xlabel("False Positive Rate", fontsize=12, fontweight='bold')
-        plt.ylabel("True Positive Rate", fontsize=12, fontweight='bold')
-        plt.title("Receiver Operating Characteristic (ROC) Curves", fontsize=14, fontweight='bold', pad=12)
+        plt.xlabel("False Positive Rate", fontsize=12, fontweight="bold")
+        plt.ylabel("True Positive Rate", fontsize=12, fontweight="bold")
+        plt.title("Receiver Operating Characteristic (ROC) Curves", fontsize=14, fontweight="bold", pad=12)
         plt.legend(loc="lower right", fontsize=9, frameon=True)
         plt.tight_layout()
-        os.makedirs(os.path.dirname(roc_plot_path), exist_ok=True)
         plt.savefig(roc_plot_path, dpi=300)
         plt.close()
 
-        # 6. Confusion Matrices
-        # A) Grid Composite Figure
-        n_models = len(trained_models_raw)
+        # ---------------------------------------------------------
+        # 2. Confusion Matrices Plots (Combined & Individual)
+        # ---------------------------------------------------------
+        num_models = len(model_cms)
         cols = 4
-        rows = (n_models + cols - 1) // cols
-        fig, axes = plt.subplots(rows, cols, figsize=(5 * cols, 4.5 * rows))
-        axes = axes.flatten()
+        rows = int(np.ceil(num_models / cols))
+        fig, axes = plt.subplots(rows, cols, figsize=(4 * cols, 4 * rows))
+        axes = np.array(axes).flatten()
 
-        class_labels = ["Safe", "Phishing"]
-
-        for idx, (d_name, (cm, raw_name)) in enumerate(confusion_matrices.items()):
+        for idx, (fmt_name, (cm, raw_name)) in enumerate(model_cms.items()):
             ax = axes[idx]
             ax.grid(False)
             cm_norm = cm.astype('float') / cm.sum(axis=1)[:, np.newaxis]
+            
             annot_labels = np.array([
-                [f"{cm[i, j]}\n({cm_norm[i, j]:.1%})" for j in range(2)] 
+                [f"{cm[i, j]}\n({cm_norm[i, j]:.1%})" for j in range(2)]
                 for i in range(2)
             ])
             
             sns.heatmap(
-                cm_norm, 
-                annot=annot_labels, 
-                fmt="", 
-                cmap="Blues", 
-                vmin=0.0, 
-                vmax=1.0, 
-                cbar=(idx % cols == cols - 1),
-                xticklabels=class_labels, 
-                yticklabels=class_labels,
-                ax=ax
+                cm_norm, annot=annot_labels, fmt="", cmap="Blues",
+                vmin=0.0, vmax=1.0, cbar=False, ax=ax,
+                xticklabels=["Safe", "Phishing"], yticklabels=["Safe", "Phishing"],
+                annot_kws={"size": 10, "weight": "bold"}
             )
-            ax.set_title(d_name, fontsize=11, fontweight='bold')
+            ax.set_title(fmt_name, fontsize=11, fontweight="bold", pad=8)
             ax.set_xlabel("Predicted Label", fontsize=10)
             ax.set_ylabel("True Label", fontsize=10)
 
-        # Hide any unused subplots
-        for idx in range(n_models, len(axes)):
-            fig.delaxes(axes[idx])
-
-        plt.suptitle("Confusion Matrix Comparison Across Models", fontsize=16, fontweight='bold', y=1.02)
-        plt.tight_layout()
-        os.makedirs(os.path.dirname(cm_plot_path), exist_ok=True)
-        plt.savefig(cm_plot_path, dpi=300, bbox_inches="tight")
-        plt.close()
-
-        # B) Individual Confusion Matrix Figures
-        for d_name, (cm, raw_name) in confusion_matrices.items():
-            clean_name = sanitize_model_name(raw_name)
-            indiv_cm_path = os.path.join(os.path.dirname(cm_plot_path), f"confusion_matrix_{clean_name}.png")
-            
-            fig, ax = plt.subplots(figsize=(6, 5))
-            ax.grid(False)
-            cm_norm = cm.astype('float') / cm.sum(axis=1)[:, np.newaxis]
-            annot_labels = np.array([
-                [f"{cm[i, j]}\n({cm_norm[i, j]:.1%})" for j in range(2)] 
-                for i in range(2)
-            ])
-            
+            # Individual Confusion Matrix Plot
+            fig_ind, ax_ind = plt.subplots(figsize=(5, 4))
+            ax_ind.grid(False)
             sns.heatmap(
-                cm_norm, 
-                annot=annot_labels, 
-                fmt="", 
-                cmap="Blues", 
-                vmin=0.0, 
-                vmax=1.0, 
-                xticklabels=class_labels, 
-                yticklabels=class_labels,
-                ax=ax
+                cm_norm, annot=annot_labels, fmt="", cmap="Blues",
+                vmin=0.0, vmax=1.0, cbar=True, ax=ax_ind,
+                xticklabels=["Safe", "Phishing"], yticklabels=["Safe", "Phishing"],
+                annot_kws={"size": 11, "weight": "bold"}
             )
-            ax.set_title(f"Confusion Matrix: {d_name}", fontsize=12, fontweight='bold')
-            ax.set_xlabel("Predicted Label", fontsize=11, fontweight='bold')
-            ax.set_ylabel("True Label", fontsize=11, fontweight='bold')
-            plt.tight_layout()
-            plt.savefig(indiv_cm_path, dpi=300)
-            plt.close()
+            ax_ind.set_title(f"Confusion Matrix: {fmt_name}", fontsize=12, fontweight="bold", pad=10)
+            ax_ind.set_xlabel("Predicted Label", fontsize=11)
+            ax_ind.set_ylabel("True Label", fontsize=11)
+            fig_ind.tight_layout()
+            
+            clean_name = sanitize_filename(raw_name)
+            ind_path = os.path.join(os.path.dirname(cm_plot_path), f"confusion_matrix_{clean_name}.png")
+            fig_ind.savefig(ind_path, dpi=300)
+            plt.close(fig_ind)
 
-        # 7. Model Performance Metrics Comparison (Grouped Bar Chart)
-        model_names = list(results_summary.keys())
-        acc_list = [results_summary[m]["accuracy"] for m in model_names]
-        prec_list = [results_summary[m]["precision"] for m in model_names]
-        rec_list = [results_summary[m]["recall"] for m in model_names]
-        f1_list = [results_summary[m]["f1_score"] for m in model_names]
+        # Hide unused subplots in combined grid
+        for idx in range(num_models, len(axes)):
+            axes[idx].axis('off')
 
-        x = np.arange(len(model_names))
+        fig.suptitle("Confusion Matrix Comparison Across Models", fontsize=16, fontweight="bold", y=1.02)
+        fig.tight_layout()
+        fig.savefig(cm_plot_path, dpi=300, bbox_inches="tight")
+        plt.close(fig)
+
+        # ---------------------------------------------------------
+        # 3. Model Performance Comparison (Grouped Bar Chart)
+        # ---------------------------------------------------------
+        model_names_list = list(results_summary.keys())
+        acc_list = [results_summary[m]["accuracy"] for m in model_names_list]
+        prec_list = [results_summary[m]["precision"] for m in model_names_list]
+        rec_list = [results_summary[m]["recall"] for m in model_names_list]
+        f1_list = [results_summary[m]["f1_score"] for m in model_names_list]
+
+        x = np.arange(len(model_names_list))
         width = 0.2
 
-        plt.figure(figsize=(14, 7))
-        plt.bar(x - 1.5 * width, acc_list, width, label='Accuracy', color=palette[0])
-        plt.bar(x - 0.5 * width, prec_list, width, label='Precision', color=palette[1])
-        plt.bar(x + 0.5 * width, rec_list, width, label='Recall', color=palette[2])
-        plt.bar(x + 1.5 * width, f1_list, width, label='F1-Score', color=palette[3])
+        fig, ax = plt.subplots(figsize=(12, 6))
+        ax.bar(x - 1.5 * width, acc_list, width, label='Accuracy', color='#2b5c8f')
+        ax.bar(x - 0.5 * width, prec_list, width, label='Precision', color='#4682b4')
+        ax.bar(x + 0.5 * width, rec_list, width, label='Recall', color='#6baed6')
+        ax.bar(x + 1.5 * width, f1_list, width, label='F1-Score', color='#9ecae1')
 
-        plt.xlabel("Models", fontsize=12, fontweight='bold')
-        plt.ylabel("Score", fontsize=12, fontweight='bold')
-        plt.title("Model Performance Metrics Comparison", fontsize=14, fontweight='bold', pad=12)
-        plt.xticks(x, model_names, rotation=25, ha="right", fontsize=10)
-        plt.ylim([0.85, 1.01])
-        plt.legend(loc="lower right", fontsize=10, frameon=True)
-        plt.tight_layout()
-        os.makedirs(os.path.dirname(performance_plot_path), exist_ok=True)
-        plt.savefig(performance_plot_path, dpi=300)
-        plt.close()
+        ax.set_ylabel('Score', fontsize=12, fontweight='bold')
+        ax.set_title('Model Performance Comparison (Metrics)', fontsize=14, fontweight='bold', pad=12)
+        ax.set_xticks(x)
+        ax.set_xticklabels(model_names_list, rotation=25, ha='right', fontsize=10)
+        ax.set_ylim([0.85, 1.02])
+        ax.legend(loc='lower right', fontsize=10)
+        ax.grid(True, linestyle='--', alpha=0.5)
 
-        # 8. Training Time Comparison Plot
-        times_list = [results_summary[m]["time_s"] for m in model_names]
+        fig.tight_layout()
+        fig.savefig(performance_plot_path, dpi=300)
+        plt.close(fig)
 
-        plt.figure(figsize=(12, 6))
-        bars = plt.bar(model_names, times_list, color=palette[4], width=0.5)
-        plt.xlabel("Models", fontsize=12, fontweight='bold')
-        plt.ylabel("Training Time (seconds)", fontsize=12, fontweight='bold')
-        plt.title("Model Training Time Comparison", fontsize=14, fontweight='bold', pad=12)
-        plt.xticks(rotation=25, ha="right", fontsize=10)
-        
+        # ---------------------------------------------------------
+        # 4. Model Training Time Comparison Plot
+        # ---------------------------------------------------------
+        times_list = [results_summary[m]["time_s"] for m in model_names_list]
+
+        fig, ax = plt.subplots(figsize=(10, 5))
+        bars = ax.bar(model_names_list, times_list, color='#3182bd', width=0.5)
+        ax.set_ylabel('Training Time (seconds)', fontsize=12, fontweight='bold')
+        ax.set_title('Model Training Time Comparison', fontsize=14, fontweight='bold', pad=12)
+        ax.set_xticklabels(model_names_list, rotation=25, ha='right', fontsize=10)
+        ax.grid(True, linestyle='--', alpha=0.5)
+
         for bar in bars:
-            yval = bar.get_height()
-            plt.text(bar.get_x() + bar.get_width() / 2.0, yval + (max(times_list) * 0.01), f"{yval:.2f}s", ha='center', va='bottom', fontsize=9)
-            
-        plt.tight_layout()
-        os.makedirs(os.path.dirname(time_plot_path), exist_ok=True)
-        plt.savefig(time_plot_path, dpi=300)
-        plt.close()
+            height = bar.get_height()
+            ax.annotate(f'{height:.2f}s',
+                        xy=(bar.get_x() + bar.get_width() / 2, height),
+                        xytext=(0, 3), textcoords="offset points",
+                        ha='center', va='bottom', fontsize=9, fontweight='bold')
 
-        # 9. Hardware Resource Consumption Plot (Dual Subplot)
-        avg_cpu = [results_summary[m]["avg_cpu_percent"] for m in model_names]
-        max_cpu = [results_summary[m]["max_cpu_percent"] for m in model_names]
-        avg_ram = [results_summary[m]["avg_ram_mb"] for m in model_names]
-        max_ram = [results_summary[m]["max_ram_mb"] for m in model_names]
+        fig.tight_layout()
+        fig.savefig(time_plot_path, dpi=300)
+        plt.close(fig)
 
-        fig, (ax1, ax2) = plt.subplots(1, 2, figsize=(16, 6))
+        # ---------------------------------------------------------
+        # 5. Hardware Resource Consumption Comparison Plot
+        # ---------------------------------------------------------
+        avg_cpu = [results_summary[m]["avg_cpu_percent"] for m in model_names_list]
+        max_cpu = [results_summary[m]["max_cpu_percent"] for m in model_names_list]
+        avg_ram = [results_summary[m]["avg_ram_mb"] for m in model_names_list]
+        max_ram = [results_summary[m]["max_ram_mb"] for m in model_names_list]
 
-        # Subplot 1: CPU Utilization
-        x_cpu = np.arange(len(model_names))
-        w_res = 0.35
-        ax1.bar(x_cpu - w_res / 2, avg_cpu, w_res, label='Average CPU %', color=palette[0])
-        ax1.bar(x_cpu + w_res / 2, max_cpu, w_res, label='Maximum CPU %', color=palette[1])
-        ax1.set_xlabel("Models", fontsize=11, fontweight='bold')
-        ax1.set_ylabel("CPU Utilization (%)", fontsize=11, fontweight='bold')
-        ax1.set_title("CPU Consumption Comparison", fontsize=13, fontweight='bold')
-        ax1.set_xticks(x_cpu)
-        ax1.set_xticklabels(model_names, rotation=25, ha="right", fontsize=9)
-        ax1.legend(loc="upper left", fontsize=9)
+        fig, (ax1, ax2) = plt.subplots(1, 2, figsize=(15, 6))
 
-        # Subplot 2: RAM Utilization
-        ax2.bar(x_cpu - w_res / 2, avg_ram, w_res, label='Average RAM (MB)', color=palette[2])
-        ax2.bar(x_cpu + w_res / 2, max_ram, w_res, label='Maximum RAM (MB)', color=palette[3])
-        ax2.set_xlabel("Models", fontsize=11, fontweight='bold')
-        ax2.set_ylabel("RAM Memory (MB)", fontsize=11, fontweight='bold')
-        ax2.set_title("RAM Consumption Comparison", fontsize=13, fontweight='bold')
-        ax2.set_xticks(x_cpu)
-        ax2.set_xticklabels(model_names, rotation=25, ha="right", fontsize=9)
-        ax2.legend(loc="upper left", fontsize=9)
+        # CPU Subplot
+        ax1.bar(x - width/2, avg_cpu, width, label='Avg CPU %', color='#e6550d')
+        ax1.bar(x + width/2, max_cpu, width, label='Max CPU %', color='#fdae6b')
+        ax1.set_ylabel('CPU Usage (%)', fontsize=12, fontweight='bold')
+        ax1.set_title('CPU Resource Utilization', fontsize=13, fontweight='bold')
+        ax1.set_xticks(x)
+        ax1.set_xticklabels(model_names_list, rotation=30, ha='right', fontsize=9)
+        ax1.legend(loc='upper left', fontsize=10)
+        ax1.grid(True, linestyle='--', alpha=0.5)
 
-        plt.suptitle("Hardware Resource Consumption Analysis", fontsize=15, fontweight='bold', y=1.02)
-        plt.tight_layout()
-        os.makedirs(os.path.dirname(resource_plot_path), exist_ok=True)
-        plt.savefig(resource_plot_path, dpi=300, bbox_inches="tight")
-        plt.close()
+        # RAM Subplot
+        ax2.bar(x - width/2, avg_ram, width, label='Avg RAM (MB)', color='#31a354')
+        ax2.bar(x + width/2, max_ram, width, label='Max RAM (MB)', color='#a1d99b')
+        ax2.set_ylabel('RAM Consumption (MB)', fontsize=12, fontweight='bold')
+        ax2.set_title('RAM Resource Utilization', fontsize=13, fontweight='bold')
+        ax2.set_xticks(x)
+        ax2.set_xticklabels(model_names_list, rotation=30, ha='right', fontsize=9)
+        ax2.legend(loc='upper left', fontsize=10)
+        ax2.grid(True, linestyle='--', alpha=0.5)
 
-        # 10. Output JSON result block to stdout
-        output_payload = {
+        fig.suptitle('Hardware Resource Consumption Comparison', fontsize=15, fontweight='bold', y=0.98)
+        fig.tight_layout()
+        fig.savefig(resource_plot_path, dpi=300)
+        plt.close(fig)
+
+        # ---------------------------------------------------------
+        # Final JSON Output Print to stdout
+        # ---------------------------------------------------------
+        output_json = {
             "roc_plot_path": roc_plot_path,
             "cm_plot_path": cm_plot_path,
             "performance_plot_path": performance_plot_path,
@@ -359,13 +334,13 @@ def main():
             "results_json_path": results_json_path,
             "roc_json_path": roc_json_path
         }
-
+        
         print("<<<JSON_START>>>")
-        print(json.dumps(output_payload, indent=2))
+        print(json.dumps(output_json, indent=2))
         print("<<<JSON_END>>>")
 
     except Exception as e:
-        sys.stderr.write(f"Error executing evaluation script: {str(e)}\n")
+        sys.stderr.write(f"Execution Error: {str(e)}\n")
         sys.exit(1)
 
 if __name__ == "__main__":

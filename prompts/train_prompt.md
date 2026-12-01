@@ -10,7 +10,7 @@ Vectorizer is saved at: '${vectorizer_pkl_path}'
 Best hyperparameters are saved as a JSON file at: '${best_params_json_path}'
 
 TASK:
-- Write a Python script that trains 8 classifiers with the pre-tuned hyperparameters, once for EACH seed in SEEDS = [42, 43, 44, 45, 46].
+- Write a Python script that trains 8 classifiers with the pre-tuned hyperparameters, once for EACH seed in SEEDS = [42, 43, 44, 45, 46], using the model-major loop order defined in LOOP ORDER RULE below.
 - Load the sparse features with `scipy.sparse.load_npz` and keep them sparse (see the dense exceptions below). Load labels with `np.load`, then `np.ravel(...).astype(int)`.
 - Import `warnings` and run `warnings.filterwarnings("ignore")` at the very beginning of the script.
 - The test set is used ONLY to compute the final metrics and predictions. It must not influence any choice (parameters, ensemble members, thresholds).
@@ -20,7 +20,7 @@ LOADING HYPERPARAMETERS:
 - If the file or any of these keys is missing, STOP with an error. Do NOT fall back to defaults.
 
 REPRODUCIBILITY:
-- For every seed s: call random.seed(s) and numpy.random.seed(s), and create every estimator that accepts `random_state` with random_state=s.
+- For every (model, seed) fit with seed s: call random.seed(s) and numpy.random.seed(s), and create every estimator that accepts `random_state` with random_state=s.
 
 MODELS (8), trained on the FULL training set with the loaded parameters:
   1. LogisticRegression (C, solver)
@@ -32,6 +32,7 @@ MODELS (8), trained on the FULL training set with the loaded parameters:
   7. VotingClassifier (hybrid ensemble). Import exactly: `from sklearn.calibration import CalibratedClassifierCV` (the module is `sklearn.calibration`, NOT `sklearn.calibrated`) and `from sklearn.ensemble import VotingClassifier, RandomForestClassifier, HistGradientBoostingClassifier`. Its members are FIXED in advance and must not be chosen from results: soft voting over LogisticRegression, RandomForestClassifier and `CalibratedClassifierCV(LinearSVC(...), method='sigmoid', cv=3)`, each with its own tuned parameters. Name the members in the description as "LogisticRegression + RandomForestClassifier + LinearSVC".
   8. auto_model (HistGradientBoostingClassifier: learning_rate, max_iter, max_depth). It does NOT support sparse input: convert with `.toarray()` ONLY for its fit and predict steps.
 - MEMORY RULE (the v3 D2 run violated it): the matrices stay sparse everywhere. NEVER create a module-level or shared dense matrix (no `X_train_dense = X_train.toarray()` at the top of the script). For GaussianNB and auto_model only, create the dense copy INSIDE the function that trains that one model, use it for fit and predict, then `del` it before the next model starts. The ResourceMonitor of every other model must therefore see only sparse data.
+- LOOP ORDER RULE (resource measurement validity; the v3 D2 run violated it, RSS of light models rose from 330 MB to 1.9 GB after the first seed's dense models): use MODEL-MAJOR order, `for m_name in ORDER: for seed in SEEDS:`. NEVER nest `for seed` outside `for model`. ORDER is fixed: LogisticRegression, MultinomialNB, RandomForestClassifier, LinearSVC, SGDClassifier, VotingClassifier, GaussianNB, auto_model (all sparse models first, dense models last; no `.toarray()` may run before GaussianNB). After EVERY (model, seed) fit, once predictions and metrics are computed and the seed-42 model has been saved with joblib, `del` the model, `pred`, `proba` and any dense copies, then call `gc.collect()`. The reported RAM of a model must not contain memory left over from another model.
 - `n_jobs`: never pass it to HistGradientBoostingClassifier, LinearSVC, MultinomialNB, GaussianNB. Pass it only to RandomForestClassifier, LogisticRegression, SGDClassifier, VotingClassifier.
 - SGDClassifier needs predict_proba only if it is used in a soft vote; it is not a member here.
 
