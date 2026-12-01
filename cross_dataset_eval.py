@@ -15,8 +15,14 @@ Protocol (SPEC 1.5 and 1.6):
   * Every source model (seed 42) is evaluated on (a) all remaining target test emails and
     (b) the "novel" subset with max similarity < 0.90. Generalization claims use (b).
   * Source vectorizer / tokenizer / scaler are used exactly as saved (nothing is refitted on the target).
+  * Metadata sensitivity (ML only; DL models are text-only): the four metadata columns are computed by
+    agent-written cleaning code, so their definitions (e.g. urgency_score: substring count vs word-boundary
+    regex) can differ between D1 and D2. Every ML model is therefore also evaluated with
+      - urgency_neutral: urgency_score replaced by the SOURCE train mean
+      - meta_neutral:    all four metadata columns replaced by the SOURCE train means
+    If the results equal the as-saved ones, the definition mismatch has no influence on the cross-dataset result.
 Outputs: cross_dataset_results.json in thesis_pipeline/plots/ (read by generate_thesis_summary.py)
-         and next to this script's run arguments (copy in the D1-ML run folder).
+         and a copy in the D1-ML run folder.
 """
 
 import os
@@ -90,11 +96,38 @@ def max_cosine(src_texts, tgt_texts, chunk=500):
 
 
 # ------------------------------------------------------------------ ML evaluation
+def build_ml_variants(src, vec, tgt_df):
+    """Feature matrices of the target: as saved, plus the metadata-neutral sensitivity variants."""
+    tfidf = vec['tfidf'].transform(tgt_df['text'].astype(str))
+    cols = list(vec['meta_columns'])
+    raw = tgt_df[cols].values.astype(float)
+    src_train = src["df"].iloc[src["train_idx"]]
+    mean = src_train[cols].values.astype(float).mean(axis=0)
+
+    def make(meta_raw):
+        return sp.hstack([tfidf, sp.csr_matrix(vec['scaler'].transform(meta_raw))]).tocsr()
+
+    variants = {"as_saved": make(raw),
+                "meta_neutral": make(np.tile(mean, (len(raw), 1)))}
+    if "urgency_score" in cols:
+        u = cols.index("urgency_score")
+        r2 = raw.copy()
+        r2[:, u] = mean[u]
+        variants["urgency_neutral"] = make(r2)
+    check = {}
+    if "urgency_score" in cols:
+        u = cols.index("urgency_score")
+        check = {"urgency_score_source_train_mean": float(mean[u]),
+                 "urgency_score_target_test_mean": float(raw[:, u].mean()),
+                 "urgency_score_source_train_max": float(src_train["urgency_score"].max()),
+                 "urgency_score_target_test_max": float(raw[:, u].max())}
+    return variants, check
+
+
 def eval_ml(src, tgt_df):
     vec = pickle.load(open(os.path.join(src["dir"], "vectorizer.pkl"), "rb"))
     assert isinstance(vec, dict) and {'tfidf', 'scaler', 'meta_columns'} <= set(vec), "ML vectorizer.pkl has the wrong format"
-    X_all = sp.hstack([vec['tfidf'].transform(tgt_df['text'].astype(str)),
-                       sp.csr_matrix(vec['scaler'].transform(tgt_df[vec['meta_columns']].values.astype(float)))]).tocsr()
+    variants, check = build_ml_variants(src, vec, tgt_df)
     models_dir = os.path.join(src["dir"], "models")
     scores = {}
     for fn in sorted(os.listdir(models_dir)):
@@ -102,19 +135,21 @@ def eval_ml(src, tgt_df):
             continue
         name = fn[:-4]
         model = joblib.load(os.path.join(models_dir, fn))
-        preds, sc = [], []
-        for i in range(0, X_all.shape[0], 2000):
-            Xb = X_all[i:i + 2000]
-            if name in DENSE_ONLY:
-                Xb = Xb.toarray()
-            preds.append(np.ravel(model.predict(Xb)).astype(int))
-            if hasattr(model, "predict_proba"):
-                sc.append(model.predict_proba(Xb)[:, 1])
-            elif hasattr(model, "decision_function"):
-                sc.append(np.ravel(model.decision_function(Xb)))
-        scores[name] = (np.concatenate(preds), np.concatenate(sc) if sc else None)
+        scores[name] = {}
+        for vname, X_all in variants.items():
+            preds, sc = [], []
+            for i in range(0, X_all.shape[0], 2000):
+                Xb = X_all[i:i + 2000]
+                if name in DENSE_ONLY:
+                    Xb = Xb.toarray()
+                preds.append(np.ravel(model.predict(Xb)).astype(int))
+                if hasattr(model, "predict_proba"):
+                    sc.append(model.predict_proba(Xb)[:, 1])
+                elif hasattr(model, "decision_function"):
+                    sc.append(np.ravel(model.decision_function(Xb)))
+            scores[name][vname] = (np.concatenate(preds), np.concatenate(sc) if sc else None)
         print(f"    ML {name} done", flush=True)
-    return scores
+    return scores, check
 
 
 # ------------------------------------------------------------------ DL evaluation
@@ -163,6 +198,11 @@ def eval_dl(src, tgt_df):
 
 
 # ------------------------------------------------------------------ one direction
+def pack(y, novel, pred, sc):
+    return {"all": metrics(y, pred, sc),
+            "novel": metrics(y[novel], pred[novel], None if sc is None else sc[novel]) if novel.sum() > 0 else None}
+
+
 def run_direction(label, src_ml, src_dl, tgt_ml):
     print(f"\n=== {label} ===", flush=True)
     src_df = src_ml["df"]
@@ -190,10 +230,38 @@ def run_direction(label, src_ml, src_dl, tgt_ml):
               "n_target_test": int(len(tgt_test)), "removed_exact_overlap": removed,
               "n_evaluated": int(len(tgt)), "class_balance_evaluated": {"0": int((y == 0).sum()), "1": int((y == 1).sum())},
               "similarity": sim_report, "ML": {}, "DL": {}}
-    for mode, fn, src in (("ML", eval_ml, src_ml), ("DL", eval_dl, src_dl)):
-        for name, (pred, sc) in fn(src, tgt).items():
-            result[mode][name] = {"all": metrics(y, pred, sc),
-                                  "novel": metrics(y[novel], pred[novel], None if sc is None else sc[novel]) if novel.sum() > 0 else None}
+
+    ml_scores, check = eval_ml(src_ml, tgt)
+    result["metadata_check"] = check
+    print(f"  urgency_score mean: source train {check.get('urgency_score_source_train_mean')}, "
+          f"target test {check.get('urgency_score_target_test_mean')}", flush=True)
+    for name, variants in ml_scores.items():
+        pred, sc = variants["as_saved"]
+        entry = pack(y, novel, pred, sc)
+        entry["sensitivity"] = {}
+        for vname, (p2, s2) in variants.items():
+            if vname == "as_saved":
+                continue
+            r = pack(y, novel, p2, s2)
+            r["pred_changed_share"] = float((p2 != pred).mean())
+            entry["sensitivity"][vname] = r
+        result["ML"][name] = entry
+
+    for name, (pred, sc) in eval_dl(src_dl, tgt).items():
+        result["DL"][name] = pack(y, novel, pred, sc)
+
+    print(f"\n  ML novel-subset accuracy under metadata variants ({label}):")
+    print(f"  {'model':24} {'as_saved':>9} {'urg_neutral':>12} {'meta_neutral':>13} {'changed%':>9}")
+    for name, e in result["ML"].items():
+        if e["novel"] is None:
+            continue
+        s = e["sensitivity"]
+        un = s.get("urgency_neutral", {}).get("novel")
+        mn = s.get("meta_neutral", {}).get("novel")
+        ch = s.get("meta_neutral", {}).get("pred_changed_share", 0.0) * 100
+        print(f"  {name:24} {e['novel']['accuracy']:9.4f} "
+              f"{(un['accuracy'] if un else float('nan')):12.4f} "
+              f"{(mn['accuracy'] if mn else float('nan')):13.4f} {ch:9.3f}", flush=True)
     return result
 
 
@@ -211,7 +279,8 @@ def main():
     check_same_split(d2_ml, d2_dl, "D2")
 
     out = {"protocol": "SPEC 1.5/1.6: exact overlap removed; near-duplicate threshold 0.90; seed-42 models; "
-                       "TF-IDF(50000, 1-2gram, sublinear) fitted on source train for similarity",
+                       "TF-IDF(50000, 1-2gram, sublinear) fitted on source train for similarity; "
+                       "ML metadata sensitivity: urgency_neutral / meta_neutral (source train means)",
            "D1_to_D2": run_direction("D1 -> D2", d1_ml, d1_dl, d2_ml),
            "D2_to_D1": run_direction("D2 -> D1", d2_ml, d2_dl, d1_ml)}
 
