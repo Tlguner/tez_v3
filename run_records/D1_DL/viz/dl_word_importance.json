@@ -3,7 +3,7 @@
   "method": "word occlusion (word -> PAD)",
   "n_samples": 300,
   "min_emails_per_word": 5,
-  "seconds": 2.6,
+  "seconds": 1.2,
   "top_words": [
     {
       "word": "2002",
