@@ -39,7 +39,7 @@ The prompts in `prompts/` implement these rules. If a rule here and a prompt dis
 - 4.1 Models (9): TextCNN, LSTM, BiLSTM, GRU, CNN, Hybrid, Stacked LSTM, CNN-LSTM, auto_model. LSTM IS tuned.
 - 4.2 Optuna: TPESampler(seed=42), MedianPruner, 15 trials per model, 5 epochs on a stratified 25% subsample (80/20 inner split), objective = validation accuracy, gradient clipping 1.0 for all models, identical search ranges per model family.
 - 4.3 Final training: max 10 epochs, early stopping on the validation positions (val_idx) with patience 3, once per seed in SEEDS, gradient clipping 1.0. Save per-epoch train/validation loss and accuracy (history.json) and the stopping epoch for every model and seed.
-- 4.4 DistilBERT baseline: same split, validation-based early stopping, seed 42 (and 43-46 if time allows). STATUS: not yet run under v3; `distilbert_baseline.py` still points at v2 run folders and must not be used as is.
+- 4.4 No external transformer baseline (DistilBERT) in v3: it was not part of the v2 study either. The related work discusses BERT-based detectors; this study compares the 17 agent-written models only.
 
 ## 5. Evaluation (per model, per seed, on the test set)
 - 5.1 Accuracy, precision, recall, F1, ROC-AUC, confusion matrix.

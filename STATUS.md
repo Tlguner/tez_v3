@@ -14,7 +14,6 @@ Last updated: 2026-12-01
 | 6 | Optuna ML and DL | done (ML 25 trials x 7 models, DL 15 trials x 9 models) | `run_records/*/best_params.json` |
 | 7 | Final training, 5 seeds | done, timed steps re-executed in performance mode (SPEC 0.6) | `run_records/*/seed_results.json` |
 | 8 | Statistics and analyses | done: McNemar+Holm, ablation, leakage audit, SHAP, cross-dataset + metadata sensitivity | `run_records/` |
-| 8b | DistilBERT external baseline (SPEC 4.4) | to do (script still v2) | - |
 | 9 | Thesis numbers updated from JSON outputs | to do | `run_records/summary/thesis_tables.md` |
 | 10 | Release tag `thesis-v3-final`, backup of run folders | to do | - |
 
@@ -29,7 +28,6 @@ Last updated: 2026-12-01
 Data: D1 md5 8e5c53e1dc4d28d6a6163148c7959d5b, D2 md5 755efff8c9c0f624a0e8134bd3125775 (checked against every manifest, 2026-12-01). ML and DL runs of one dataset share identical cleaned text, labels and split (train_idx/test_idx hashes equal). Models: 8 ML + 9 DL per dataset = 17.
 
 ## Open items
-- DistilBERT baseline under the v3 protocol (D1 and D2, 5 seeds), then add it to `generate_thesis_summary.py`.
 - Remove obsolete `multiple_seed_eval.py` (five seeds are now inside every run); `ml_seed_stability_eval.py` is already gone.
 - Record the total Gemini API spend (AI Studio, Spend page) for the thesis.
 - Back up the four run folders and `thesis_pipeline/summary/` (they are git-ignored).
