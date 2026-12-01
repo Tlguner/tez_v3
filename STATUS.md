@@ -1,27 +1,48 @@
 # STATUS
 
-Last updated: 2026-11-27
+Last updated: 2026-12-01
 
 ## Stages
 | # | Stage | State | Verified by |
 |---|---|---|---|
-| 0 | v2 archived (tag thesis-v2-final, physical backup) | done | - |
-| 1 | v3 skeleton from v2, baseline commit | in progress | - |
-| 2 | Prompts rewritten (clean, feature, tune, tune_dl) | to do | - |
-| 3 | Prompts rewritten (train, train_dl, eval) | to do | - |
-| 4 | Fixed code reviewed (post-training scripts, visualizer; auto_DL_models.py is agent-written per run) | to do | - |
-| 5 | Data preparation run, counts checked | to do | - |
-| 6 | Optuna ML and DL | to do | - |
-| 7 | Final training, 5 seeds | to do | - |
-| 8 | Statistics and analyses | to do | - |
-| 9 | Thesis numbers updated from JSON outputs | to do | - |
+| 0 | v2 archived (tag thesis-v2-final, physical backup) | done | tag |
+| 1 | v3 skeleton from v2, baseline commit | done | git history |
+| 2 | Prompts rewritten (clean, feature, tune, tune_dl) | done | `prompts/`, git log |
+| 3 | Prompts rewritten (train, train_dl, eval) | done (revised after first passes, SPEC 10.2) | `prompts/`, git log |
+| 4 | Fixed code reviewed (post-training scripts, visualizer, summary) | done | `run_records/summary/` |
+| 5 | Data preparation run, counts checked | done (D1 17,513 rows, D2 82,077 rows after cleaning) | `run_records/*/cleaning_report.json` |
+| 6 | Optuna ML and DL | done (ML 25 trials x 7 models, DL 15 trials x 9 models) | `run_records/*/best_params.json` |
+| 7 | Final training, 5 seeds | done, timed steps re-executed in performance mode (SPEC 0.6) | `run_records/*/seed_results.json` |
+| 8 | Statistics and analyses | done: McNemar+Holm, ablation, leakage audit, SHAP, cross-dataset + metadata sensitivity | `run_records/` |
+| 8b | DistilBERT external baseline (SPEC 4.4) | to do (script still v2) | - |
+| 9 | Thesis numbers updated from JSON outputs | to do | `run_records/summary/thesis_tables.md` |
+| 10 | Release tag `thesis-v3-final`, backup of run folders | to do | - |
 
-## Open questions
-- Which Python scripts read vectorizer.pkl and must adapt to the dict format? (eval_prompt.md, thesis_visualizer.py, cross_dataset_eval.py, multiple_seed_eval.py)
-- eval_prompt.md, thesis_visualizer.py, post-training scripts must be adapted to the new outputs (seed_results.json, predictions/, fixed module, vectorizer dicts).
-- multiple_seed_eval.py and ml_seed_stability_eval.py become redundant once training runs five seeds; decide whether to drop them.
-- Does client.js reject the new JSON fields ("removed", "split", "per_model", "metrics_mean_std")? Placeholders in the new prompts are all existing ones (checked against client.js).
-- Pipeline output folder: still thesis_pipeline/ (git-ignored). Decide what small result files to commit.
+## Final runs (explicit paths; no script selects a run by date any more)
+| Dataset / mode | Run folder (`thesis_pipeline/{ML,DL}/runs/`) | Record |
+|---|---|---|
+| D1 / ML | run_D1_ML_2026-11-28_18-42-28 | run_records/D1_ML |
+| D1 / DL | run_D1_DL_2026-11-29_20-11-28 | run_records/D1_DL |
+| D2 / ML | run_D2_ML_2026-11-29_02-38-30 | run_records/D2_ML |
+| D2 / DL | run_D2_DL_2026-11-30_13-19-15 | run_records/D2_DL |
+
+Data: D1 md5 8e5c53e1dc4d28d6a6163148c7959d5b, D2 md5 755efff8c9c0f624a0e8134bd3125775 (checked against every manifest, 2026-12-01). ML and DL runs of one dataset share identical cleaned text, labels and split (train_idx/test_idx hashes equal). Models: 8 ML + 9 DL per dataset = 17.
+
+## Open items
+- DistilBERT baseline under the v3 protocol (D1 and D2, 5 seeds), then add it to `generate_thesis_summary.py`.
+- Remove obsolete `multiple_seed_eval.py` (five seeds are now inside every run); `ml_seed_stability_eval.py` is already gone.
+- Record the total Gemini API spend (AI Studio, Spend page) for the thesis.
+- Back up the four run folders and `thesis_pipeline/summary/` (they are git-ignored).
+- Optional: `client.js` could copy the run's own `models/auto_DL_models.py` to the root on resume (SPEC 10.3).
+
+## Findings from v3 (for the thesis and the advisor)
+- Power mode matters for timing: with energy saver on, the performance-mode/energy-saver mean time ratio per model ranged from 0.72 to 1.29 (D1-DL and D2-DL) and BiLSTM epoch times were bimodal (about 12 s vs 30 s). Accuracies were not affected.
+- Reproducibility: two independently generated architecture modules and different generated train/eval scripts gave accuracies identical to <= 1e-4 (SPEC 10.1).
+- Metadata features carry almost no signal; in D2 three of the four are constant 0 because the text field contains no URL/HTML/IP. D1-trained tree models (RandomForest, auto_model) depend on them in D1 -> D2 (RF 85.1 -> 87.4, auto_model 87.2 -> 82.3 on the novel subset when the metadata is neutralized); linear models and Naive Bayes do not. The urgency_score definition mismatch has no effect (<= 0.07 points). DL is text-only.
+- Cross-dataset: D1 -> D2 (novel n = 16,031): best DL 92.3 vs best ML 89.4; D2 -> D1 (novel n = 1,583, near-duplicates 54.8%): best ML 95.0 vs best DL 92.7, within noise at this n. No general DL advantage can be claimed.
+- Word-importance outputs show source fingerprints (D1: 2002, enron, kaminski, vince; D2: custom, 2004, enron, louise). Occlusion used n = 300 emails and words with at least 5 emails: report as tendencies.
+- DL stopping epoch (`stopping_epoch`) = epochs actually trained; `best_epoch` is separate. `.h5` files are pickled PyTorch models.
+- Total fit time and per-epoch time are both reported; host RAM = RSS, GPU = peak VRAM; DL CPU% is not reported.
 
 ## Findings from v2 (for the thesis and the advisor)
 - The earlier Keras-based run of 2026-07-04 on D2 had LSTM 98.62%, Stacked LSTM 98.41%; the August PyTorch runs had 78.09% and 55.26%.
@@ -29,6 +50,6 @@ Last updated: 2026-11-27
 - v2 early stopping used the TRAIN loss with patience 1 (max 5 epochs) and no validation set; the v2 BiLSTM/LSTM forward pass was not specified, so variants differed between runs (out[:, -1, :] versus h_n).
 - v2 VotingClassifier members were chosen by the agent from "the best performing" models; v2 tuning fell back silently to defaults if the parameter file was missing.
 - v2 Hybrid CNN module has no ReLU after the convolution, while the model description says Conv1D(relu). The Tables IV/V Hybrid model follows the module, not the description.
-- Cross-dataset thesis numbers come from the manually run cross_dataset_eval_proper.py, not from the pipeline step.
+- Cross-dataset thesis numbers came from the manually run cross_dataset_eval_proper.py, not from the pipeline step.
 - Near-duplicates (cosine >= 0.90): 61.69% of D1 test emails have one in the D2 training set; 17.24% of D2 test emails in the D1 training set.
 - Optuna pruners were probably inactive in v2 (cross_val_score does not report intermediate values).

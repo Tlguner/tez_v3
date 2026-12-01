@@ -67,3 +67,4 @@ plots/
 data/
 runs/
 *.docx
+healing_log.jsonl
