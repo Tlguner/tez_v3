@@ -1,345 +1,272 @@
 # -*- coding: utf-8 -*-
 """
-Dynamic Thesis Summary & Master Metrics Aggregator Script
-Strictly extracts evaluation metrics from ACTUAL benchmark JSON result files with ZERO silent fake defaults.
-Only models with real benchmark files on disk are plotted and compared.
-"""
+Thesis tables and figures (v3). Reads ONLY the final run folders and cross_dataset_results.json.
+Every number comes from a JSON file on disk; nothing is typed in by hand.
 
+  python generate_thesis_summary.py                       # the four final runs (DEFAULT_RUNS below)
+  python generate_thesis_summary.py --d1-ml <run> --d1-dl <run> --d2-ml <run> --d2-dl <run>
+
+Outputs (thesis_pipeline/summary/):
+  thesis_tables.md      all tables, ready to copy into the thesis
+  thesis_numbers.json   the same numbers, machine readable
+  accuracy_D1.png, accuracy_D2.png
+
+Notes written into the tables:
+  * Tables are sorted by mean test accuracy (descriptive). No "best model" marker is printed: the pipelines
+    pick ML by test F1 and DL by validation accuracy (different criteria), so all 17 models are listed instead.
+    The pipelines' own picks are kept in thesis_numbers.json (best_by_test_f1_descriptive / best_by_val_acc).
+  * Time: all timed steps ran in Windows performance mode, plugged in, nothing else running.
+  * Host RAM = resident set size (RSS) of the training process tree; GPU memory = peak VRAM. DL CPU% is not
+    reported (it depends on thread settings written by the agent).
+"""
 import os
 import sys
-import glob
-import json
 import io
-import shutil
+import json
+import argparse
 import numpy as np
-import pandas as pd
 import matplotlib
 matplotlib.use('Agg')
 import matplotlib.pyplot as plt
 
-# Force UTF-8 encoding for Windows terminal
 if hasattr(sys.stdout, 'buffer'):
     sys.stdout = io.TextIOWrapper(sys.stdout.buffer, encoding='utf-8')
 if hasattr(sys.stderr, 'buffer'):
     sys.stderr = io.TextIOWrapper(sys.stderr.buffer, encoding='utf-8')
 
-PLOTS_DIR = "thesis_pipeline/plots"
+ROOT = os.path.dirname(os.path.abspath(__file__))
+DEFAULT_RUNS = {
+    "D1_ML": "thesis_pipeline/ML/runs/run_D1_ML_2026-11-28_18-42-28",
+    "D1_DL": "thesis_pipeline/DL/runs/run_D1_DL_2026-11-29_20-11-28",
+    "D2_ML": "thesis_pipeline/ML/runs/run_D2_ML_2026-11-29_02-38-30",
+    "D2_DL": "thesis_pipeline/DL/runs/run_D2_DL_2026-11-30_13-19-15",
+}
+OUT_DIR = os.path.join(ROOT, "thesis_pipeline", "summary")
+WARN = []
 
-def get_valid_runs(mode="DL"):
-    runs_dir = f"thesis_pipeline/{mode}/runs"
-    if not os.path.exists(runs_dir):
-        return []
-    valid = [r for r in glob.glob(os.path.join(runs_dir, "run_*")) if os.path.exists(os.path.join(r, "auto_ML_results.json"))]
-    valid.sort(key=lambda x: os.path.basename(x).replace("-", "").replace("_", ""))
-    return valid
 
-DL_VALID = get_valid_runs("DL")
-DL_RUN_DIR = DL_VALID[-1] if DL_VALID else "thesis_pipeline/DL/latest"
-
-ML_VALID = get_valid_runs("ML")
-ML_RUN_DIR = ML_VALID[-1] if ML_VALID else "thesis_pipeline/ML/latest"
-
-DL_LATEST_DIR = "thesis_pipeline/DL/latest"
-ML_LATEST_DIR = "thesis_pipeline/ML/latest"
-
-def find_model_file_on_disk(models_dir, model_name):
-    """Finds the actual model file on disk by handling variations in names (e.g. 'TextCNN (Multi-Kernel Conv1D)' -> 'text_cnn.h5')."""
-    if not os.path.exists(models_dir):
+def load(path):
+    if not os.path.exists(path):
         return None
-    # Normalize model name for filename lookup
-    clean_name = model_name.lower().split()[0].replace("(", "").replace(")", "").replace("-", "_")
-    norm_name = clean_name.replace("_", "")
-    
-    files = [f for f in os.listdir(models_dir) if f.endswith(('.pt', '.h5', '.pkl', '.joblib'))]
-    
-    # 1. Exact normalized match (e.g. 'textcnn' == 'text_cnn' without underscores)
-    for f in files:
-        base_norm = os.path.splitext(f)[0].lower().replace("_", "")
-        if base_norm == norm_name:
-            return os.path.join(models_dir, f)
-            
-    # 2. Exact prefix / substring match
-    for f in files:
-        base_norm = os.path.splitext(f)[0].lower().replace("_", "")
-        if norm_name in base_norm or base_norm in norm_name:
-            return os.path.join(models_dir, f)
-                
+    with open(path, "r", encoding="utf-8") as f:
+        return json.load(f)
+
+
+def warn(msg):
+    WARN.append(msg)
+    print("[WARN]", msg, flush=True)
+
+
+def ms(entry, key):
+    """(mean, std) of a metric from metrics_mean_std; None if missing."""
+    if not isinstance(entry, dict) or key not in entry:
+        return None
+    v = entry[key]
+    if isinstance(v, (list, tuple)) and len(v) >= 2:
+        return float(v[0]), float(v[1])
+    if isinstance(v, (int, float)):
+        return float(v), 0.0
     return None
 
-def get_file_size_mb(filepath):
-    if filepath and os.path.exists(filepath):
-        return round(os.path.getsize(filepath) / (1024 * 1024), 2)
+
+def find_key(entry, needles):
+    for k in entry:
+        kl = k.lower()
+        if all(n in kl for n in needles):
+            return k
     return None
 
-def load_json_strict(filepath, label=""):
-    """Loads JSON file strictly without fake fallbacks. Returns None if missing."""
-    if not os.path.exists(filepath):
-        print(f"[INFO] {label} not found at {filepath} (skipping from comparison).")
-        return None
-    try:
-        with open(filepath, "r", encoding="utf-8") as f:
-            data = json.load(f)
-            return data
-    except Exception as ex:
-        print(f"[WARN] Failed to load {label} from {filepath}: {ex}")
-        return None
 
-def save_and_sync(src_filename, active_dl_dir, active_ml_dir):
-    src_path = os.path.join(PLOTS_DIR, src_filename)
-    if os.path.exists(src_path):
-        for target_dir in [active_dl_dir, DL_LATEST_DIR, active_ml_dir, ML_LATEST_DIR]:
-            if os.path.exists(target_dir):
-                shutil.copy(src_path, os.path.join(target_dir, src_filename))
+# ------------------------------------------------------------------ DL history (epoch time, epochs trained)
+def walk(obj, path, parent, out):
+    if isinstance(obj, list) and obj and isinstance(obj[0], dict) and "epoch_time_s" in obj[0]:
+        out.append((path, obj, parent))
+        return
+    if isinstance(obj, dict):
+        for k, v in obj.items():
+            walk(v, path + [str(k)], obj, out)
+    elif isinstance(obj, list):
+        for i, v in enumerate(obj):
+            walk(v, path + [str(i)], obj, out)
+
+
+def history_stats(run_dir, model_names):
+    hist = load(os.path.join(run_dir, "history.json"))
+    res = {}
+    if hist is None:
+        warn(f"{run_dir}: history.json missing, epoch times omitted")
+        return res
+    found = []
+    walk(hist, [], None, found)
+    if not found:
+        warn(f"{run_dir}: history.json has no epoch_time_s records")
+        return res
+    ep_times, ep_counts = {}, {}
+    for path, epochs, parent in found:
+        model = next((p for p in path if p in model_names), None)
+        if model is None and isinstance(parent, dict):
+            model = parent.get("model") if parent.get("model") in model_names else None
+        if model is None:
+            continue
+        ep_times.setdefault(model, []).extend(float(e["epoch_time_s"]) for e in epochs if "epoch_time_s" in e)
+        n = parent.get("stopping_epoch") if isinstance(parent, dict) and isinstance(parent.get("stopping_epoch"), (int, float)) else len(epochs)
+        ep_counts.setdefault(model, []).append(float(n))
+    for m in ep_times:
+        res[m] = {"epoch_time_s_mean": float(np.mean(ep_times[m])),
+                  "epoch_time_s_std": float(np.std(ep_times[m])),
+                  "epochs_trained_mean": float(np.mean(ep_counts[m])) if ep_counts.get(m) else None}
+    return res
+
+
+# ------------------------------------------------------------------ one run
+def read_run(run_dir, mode):
+    sr = load(os.path.join(run_dir, "seed_results.json"))
+    if sr is None or "metrics_mean_std" not in sr:
+        raise SystemExit(f"[ERROR] {run_dir}: seed_results.json with metrics_mean_std not found")
+    mms = sr["metrics_mean_std"]
+    rows = {}
+    for name, e in mms.items():
+        r = {"accuracy": ms(e, "accuracy"), "precision": ms(e, "precision"), "recall": ms(e, "recall"),
+             "f1": ms(e, "f1"), "time_s": ms(e, "time_s"),
+             "ram_avg_mb": ms(e, "avg_ram_mb"), "ram_max_mb": ms(e, "max_ram_mb")}
+        vk = find_key(e, ["vram"])
+        r["vram_mb"] = ms(e, vk) if vk else None
+        rows[name] = r
+    if mode == "DL":
+        hs = history_stats(run_dir, set(rows))
+        for name in rows:
+            rows[name].update(hs.get(name, {}))
+    best_val = sr.get("best_model")
+    if best_val is None:
+        man = load(os.path.join(run_dir, "manifest.json")) or {}
+        best_val = man.get("best_model")
+    return {"dir": run_dir, "rows": rows, "best_model_recorded": best_val, "seeds": sr.get("seeds")}
+
+
+# ------------------------------------------------------------------ formatting
+def pm(t, scale=1.0, dec=2):
+    if t is None:
+        return "–"
+    return f"{t[0]*scale:.{dec}f} ± {t[1]*scale:.{dec}f}"
+
+
+def num(x, dec=2):
+    return "–" if x is None else f"{x:.{dec}f}"
+
+
+def md_table(headers, rows):
+    out = ["| " + " | ".join(headers) + " |", "|" + "|".join(["---"] * len(headers)) + "|"]
+    for r in rows:
+        out.append("| " + " | ".join(str(c) for c in r) + " |")
+    return "\n".join(out)
+
+
+def table_ml(run):
+    rows = []
+    best = max(run["rows"].items(), key=lambda kv: kv[1]["f1"][0] if kv[1]["f1"] else -1)[0]
+    for name, r in sorted(run["rows"].items(), key=lambda kv: -(kv[1]["accuracy"][0] if kv[1]["accuracy"] else 0)):
+        rows.append([name, pm(r["accuracy"], 100), pm(r["precision"], 100), pm(r["recall"], 100), pm(r["f1"], 100),
+                     pm(r["time_s"], 1, 2), pm(r["ram_avg_mb"], 1, 0), pm(r["ram_max_mb"], 1, 0)])
+    return (md_table(["Model", "Acc (%)", "Prec (%)", "Rec (%)", "F1 (%)", "Train time (s)", "RAM avg RSS (MB)", "RAM max RSS (MB)"], rows), best)
+
+
+def table_dl(run):
+    rows = []
+    best = run["best_model_recorded"]
+    for name, r in sorted(run["rows"].items(), key=lambda kv: -(kv[1]["accuracy"][0] if kv[1]["accuracy"] else 0)):
+        rows.append([name, pm(r["accuracy"], 100), pm(r["precision"], 100), pm(r["recall"], 100), pm(r["f1"], 100),
+                     pm(r["time_s"], 1, 1), num(r.get("epoch_time_s_mean"), 2), num(r.get("epochs_trained_mean"), 1),
+                     pm(r["ram_avg_mb"], 1, 0), pm(r["vram_mb"], 1, 0)])
+    return md_table(["Model", "Acc (%)", "Prec (%)", "Rec (%)", "F1 (%)", "Train time (s)", "Epoch time (s)", "Epochs trained",
+                     "RAM avg RSS (MB)", "Peak VRAM (MB)"], rows)
+
+
+def table_cross(cross, direction):
+    d = cross.get(direction)
+    if not d:
+        return ""
+    sim = d["similarity"]
+    head = (f"Target test emails {d['n_target_test']}, exact overlap removed {d['removed_exact_overlap']}, evaluated "
+            f"{d['n_evaluated']}; near-duplicates (cos ≥ 0.90): {sim['share_ge_0.90']*100:.2f}%; novel subset n = {sim['n_novel']}.")
+    rows = []
+    for fam in ("ML", "DL"):
+        for name, e in sorted(d[fam].items(), key=lambda kv: -(kv[1]["novel"]["accuracy"] if kv[1]["novel"] else 0)):
+            nv, al = e["novel"], e["all"]
+            neu = e.get("sensitivity", {}).get("meta_neutral", {}).get("novel") if fam == "ML" else None
+            rows.append([fam, name,
+                         f"{nv['accuracy']*100:.2f}" if nv else "–", f"{nv['f1']*100:.2f}" if nv else "–",
+                         f"{neu['accuracy']*100:.2f}" if neu else ("n/a (text only)" if fam == "DL" else "–"),
+                         f"{al['accuracy']*100:.2f}"])
+    return head + "\n\n" + md_table(["Family", "Model", "Novel acc (%)", "Novel F1 (%)", "Novel acc, metadata neutral (%)", "All acc (%)"], rows)
+
+
+def plot_accuracy(tag, ml, dl, path):
+    items = [(n, r["accuracy"], "ML") for n, r in ml["rows"].items() if r["accuracy"]] + \
+            [(n, r["accuracy"], "DL") for n, r in dl["rows"].items() if r["accuracy"]]
+    items.sort(key=lambda x: -x[1][0])
+    fig, ax = plt.subplots(figsize=(11, 5))
+    colors = {"ML": "#2b5c8f", "DL": "#e07a5f"}
+    ax.bar(range(len(items)), [i[1][0] * 100 for i in items], yerr=[i[1][1] * 100 for i in items],
+           color=[colors[i[2]] for i in items], capsize=3)
+    ax.set_xticks(range(len(items)))
+    ax.set_xticklabels([f"{i[0]}\n({i[2]})" for i in items], rotation=45, ha="right", fontsize=8)
+    lo = min(i[1][0] for i in items) * 100
+    ax.set_ylim(max(0, lo - 2), 100)
+    ax.set_ylabel("Test accuracy (%), mean ± std over 5 seeds")
+    ax.set_title(f"{tag}: all models")
+    ax.grid(True, axis="y", linestyle="--", alpha=0.4)
+    fig.tight_layout()
+    fig.savefig(path, dpi=200)
+    plt.close(fig)
+
 
 def main():
-    target_run_dir = sys.argv[1] if len(sys.argv) > 1 else None
-    active_dl_dir = target_run_dir if (target_run_dir and "DL" in target_run_dir) else DL_RUN_DIR
-    active_ml_dir = target_run_dir if (target_run_dir and "ML" in target_run_dir) else ML_RUN_DIR
+    ap = argparse.ArgumentParser()
+    ap.add_argument("ignored", nargs="?", help="ignored (kept so the old pipeline hook can still pass a run dir)")
+    for k in DEFAULT_RUNS:
+        ap.add_argument("--" + k.lower().replace("_", "-"), dest=k, default=DEFAULT_RUNS[k])
+    a = ap.parse_args()
+    runs = {k: read_run(os.path.join(ROOT, getattr(a, k)) if not os.path.isabs(getattr(a, k)) else getattr(a, k),
+                        "ML" if k.endswith("ML") else "DL") for k in DEFAULT_RUNS}
 
-    print(f"\n--- Strictly Aggregating Real Thesis Benchmark Metrics ---")
-    print(f"Target DL Run: {active_dl_dir}")
-    print(f"Target ML Run: {active_ml_dir}")
-    
-    # 1. Load DistilBERT baseline (Strict)
-    distilbert_path = os.path.join(PLOTS_DIR, "distilbert_baseline_results.json")
-    distilbert_data = load_json_strict(distilbert_path, "DistilBERT Baseline")
-    
-    # 2. Load Autonomous DL results (Strict)
-    dl_results_path = os.path.join(active_dl_dir, "auto_ML_results.json")
-    dl_results_data = load_json_strict(dl_results_path, "Autonomous DL Results") or {}
-    dl_metrics = dl_results_data.get("metrics") if ("metrics" in dl_results_data and isinstance(dl_results_data["metrics"], dict)) else dl_results_data
+    cross = load(os.path.join(ROOT, "thesis_pipeline", "plots", "cross_dataset_results.json")) or \
+        load(os.path.join(ROOT, "run_records", "cross_dataset", "cross_dataset_results.json")) or {}
+    if not cross:
+        warn("cross_dataset_results.json not found, cross-dataset tables omitted")
 
-    # 3. Load Autonomous ML results (Strict)
-    ml_results_path = os.path.join(active_ml_dir, "auto_ML_results.json")
-    ml_results_data = load_json_strict(ml_results_path, "Autonomous ML Results") or {}
-    ml_metrics = ml_results_data.get("metrics") if ("metrics" in ml_results_data and isinstance(ml_results_data["metrics"], dict)) else ml_results_data
+    os.makedirs(OUT_DIR, exist_ok=True)
+    md = ["# Thesis tables (generated; do not edit by hand)\n",
+          "Timed steps: Windows performance mode, plugged in, sleep off, nothing else running. "
+          "Values are mean ± population std over 5 seeds (42–46). "
+          "Tables are sorted by mean test accuracy, highest first. No model is selected on the test set; "
+          "rankings are descriptive.\n"]
+    numbers = {"runs": {}, "cross_dataset": cross}
+    for d in ("D1", "D2"):
+        ml, dl = runs[f"{d}_ML"], runs[f"{d}_DL"]
+        t_ml, best_ml = table_ml(ml)
+        md += [f"\n## {d} – classical ML\n", f"Run: `{os.path.basename(ml['dir'])}`\n", t_ml + "\n",
+               f"\n## {d} – deep learning\n", f"Run: `{os.path.basename(dl['dir'])}`\n", table_dl(dl) + "\n"]
+        plot_accuracy(d, ml, dl, os.path.join(OUT_DIR, f"accuracy_{d}.png"))
+        numbers["runs"][d] = {"ML": {"dir": ml["dir"], "rows": ml["rows"], "best_by_test_f1_descriptive": best_ml},
+                              "DL": {"dir": dl["dir"], "rows": dl["rows"], "best_by_val_acc": dl["best_model_recorded"]}}
+        if dl["best_model_recorded"] is None:
+            warn(f"{d}/DL: best_model not recorded in seed_results.json or manifest.json")
+    if cross:
+        md.append("\n## Cross-dataset generalization (novel subset: max cosine similarity < 0.90 to the source training set)\n")
+        md.append("Metadata-neutral = the four metadata columns of the ML models replaced by source-train means; "
+                  "the DL models use text only. D2's text field contains no URL/HTML/IP signal, so three of the four "
+                  "metadata columns are constant 0 in D2.\n")
+        for key, title in (("D1_to_D2", "D1 → D2"), ("D2_to_D1", "D2 → D1")):
+            md += [f"\n### {title}\n", table_cross(cross, key) + "\n"]
+    if WARN:
+        md.append("\n## Warnings during generation\n\n" + "\n".join(f"- {w}" for w in WARN) + "\n")
 
-    # 4. Load Cross-Dataset results
-    cross_path = os.path.join(PLOTS_DIR, "cross_dataset_results.json")
-    cross_data = load_json_strict(cross_path, "Cross-Dataset Results") or {}
+    with open(os.path.join(OUT_DIR, "thesis_tables.md"), "w", encoding="utf-8") as f:
+        f.write("\n".join(md))
+    with open(os.path.join(OUT_DIR, "thesis_numbers.json"), "w", encoding="utf-8") as f:
+        json.dump(numbers, f, indent=2, ensure_ascii=False)
+    print(f"[SUCCESS] wrote {OUT_DIR}/thesis_tables.md, thesis_numbers.json, accuracy_D1.png, accuracy_D2.png")
 
-    # 5. Load McNemar results
-    mcnemar_path = os.path.join(PLOTS_DIR, "mcnemar_test_results.json")
-    mcnemar_data = load_json_strict(mcnemar_path, "McNemar Significance Results") or []
-
-    # 6. Load Seed Stability results
-    seed_path = os.path.join(PLOTS_DIR, "seed_stability_results.json")
-    seed_data = load_json_strict(seed_path, "Seed Stability Results") or {}
-
-    # Sync valid output files across directories
-    for fname in [
-        "distilbert_baseline_results.json",
-        "cross_dataset_results.json",
-        "mcnemar_test_results.json",
-        "seed_stability_results.json",
-        "seed_stability_comparison.png"
-    ]:
-        save_and_sync(fname, active_dl_dir, active_ml_dir)
-
-    # ─────────────────────────────────────────────────────────────
-    # DYNAMIC DATA COLLECTION (ZERO SILENT FAKE DEFAULTS)
-    # ─────────────────────────────────────────────────────────────
-    models_to_plot = []
-    accs = []
-    recalls = []
-    times = []
-    sizes = []
-
-    # A. DistilBERT (if real run exists on disk)
-    dist_acc = None
-    dist_rec = None
-    dist_time = None
-    dist_size = None
-    dist_vram = None
-
-    if distilbert_data and "accuracy" in distilbert_data:
-        raw_acc = float(distilbert_data["accuracy"])
-        dist_acc = raw_acc * 100 if raw_acc <= 1.0 else raw_acc
-        raw_rec = float(distilbert_data.get("recall", 0))
-        dist_rec = raw_rec * 100 if raw_rec <= 1.0 else raw_rec
-        dist_time = float(distilbert_data.get("training_time_seconds", 0))
-        dist_size = float(distilbert_data.get("model_size_mb", 260.0))
-        dist_vram = float(distilbert_data.get("max_vram_used_mb", 0))
-
-        models_to_plot.append("DistilBERT\n(External)")
-        accs.append(dist_acc)
-        recalls.append(dist_rec)
-        times.append(dist_time)
-        sizes.append(dist_size)
-
-    # B. Top DL Model (from real active DL run)
-    top_dl_name = None
-    top_dl_acc = None
-    top_dl_rec = None
-    top_dl_time = None
-    top_dl_size = None
-    top_dl_vram = None
-
-    if dl_metrics:
-        sorted_dl = sorted(dl_metrics.items(), key=lambda x: x[1].get("accuracy", 0), reverse=True)
-        top_dl_name, top_dl_m = sorted_dl[0]
-        raw_acc = float(top_dl_m.get("accuracy", 0))
-        top_dl_acc = raw_acc * 100 if raw_acc <= 1.0 else raw_acc
-        raw_rec = float(top_dl_m.get("recall", 0))
-        top_dl_rec = raw_rec * 100 if raw_rec <= 1.0 else raw_rec
-        top_dl_time = float(top_dl_m.get("time_s", 0))
-        top_dl_vram = float(top_dl_m.get("max_ram_mb", top_dl_m.get("avg_ram_mb", 0)))
-        
-        m_file = find_model_file_on_disk(os.path.join(active_dl_dir, "models"), top_dl_name)
-        top_dl_size = get_file_size_mb(m_file)
-        if top_dl_size is not None:
-            print(f"[INFO] Measured disk size for {top_dl_name}: {top_dl_size} MB (file: {os.path.basename(m_file)})")
-        else:
-            print(f"[WARN] No disk file found for {top_dl_name}, omitting size.")
-
-        models_to_plot.append(f"{top_dl_name}\n(Best DL)")
-        accs.append(top_dl_acc)
-        recalls.append(top_dl_rec)
-        times.append(top_dl_time)
-        sizes.append(top_dl_size if top_dl_size is not None else 0.0)
-
-    # C. auto_model (DL)
-    auto_m = None
-    for k, v in dl_metrics.items():
-        if "auto_model" in k.lower() and isinstance(v, dict):
-            auto_m = v
-            break
-            
-    if auto_m is not None:
-        raw_acc = float(auto_m.get("accuracy", 0))
-        auto_acc = raw_acc * 100 if raw_acc <= 1.0 else raw_acc
-        raw_rec = float(auto_m.get("recall", 0))
-        auto_rec = raw_rec * 100 if raw_rec <= 1.0 else raw_rec
-        auto_time = float(auto_m.get("time_s", 0))
-        
-        auto_file = find_model_file_on_disk(os.path.join(active_dl_dir, "models"), "auto_model")
-        auto_size = get_file_size_mb(auto_file)
-        if auto_size is not None:
-            print(f"[INFO] Measured disk size for auto_model: {auto_size} MB (file: {os.path.basename(auto_file)})")
-
-        models_to_plot.append("auto_model\n(BiGRU+Attn)")
-        accs.append(auto_acc)
-        recalls.append(auto_rec)
-        times.append(auto_time)
-        sizes.append(auto_size if auto_size is not None else 0.0)
-
-    # D. Top ML Model (from real active ML run)
-    top_ml_name = None
-    top_ml_acc = None
-    top_ml_rec = None
-    top_ml_time = None
-    top_ml_size = None
-
-    if ml_metrics:
-        sorted_ml = sorted(ml_metrics.items(), key=lambda x: x[1].get("accuracy", 0), reverse=True)
-        top_ml_name, top_ml_m = sorted_ml[0]
-        raw_acc = float(top_ml_m.get("accuracy", 0))
-        top_ml_acc = raw_acc * 100 if raw_acc <= 1.0 else raw_acc
-        raw_rec = float(top_ml_m.get("recall", 0))
-        top_ml_rec = raw_rec * 100 if raw_rec <= 1.0 else raw_rec
-        top_ml_time = float(top_ml_m.get("time_s", 0))
-        
-        ml_file = find_model_file_on_disk(os.path.join(active_ml_dir, "models"), top_ml_name)
-        top_ml_size = get_file_size_mb(ml_file)
-        if top_ml_size is not None:
-            print(f"[INFO] Measured disk size for {top_ml_name}: {top_ml_size} MB (file: {os.path.basename(ml_file)})")
-
-        models_to_plot.append(f"{top_ml_name}\n(Best ML)")
-        accs.append(top_ml_acc)
-        recalls.append(top_ml_rec)
-        times.append(top_ml_time)
-        sizes.append(top_ml_size if top_ml_size is not None else 0.0)
-
-    # Build Dynamic Takeaways (Strict comparisons only when metrics exist)
-    takeaways = {}
-    if dist_acc is not None and top_dl_acc is not None:
-        acc_diff = round(abs(dist_acc - top_dl_acc), 2)
-        rec_diff = round(top_dl_rec - dist_rec, 2)
-        speedup = round(dist_time / max(top_dl_time, 0.001), 1)
-        size_ratio = round(dist_size / max(top_dl_size, 0.001), 1)
-        
-        takeaways["accuracy_comparison"] = f"DistilBERT ({dist_acc:.2f}%) vs {top_dl_name} ({top_dl_acc:.2f}%) - difference is {acc_diff:.2f}%."
-        takeaways["recall_comparison"] = f"{top_dl_name} Recall ({top_dl_rec:.2f}%) vs DistilBERT Recall ({dist_rec:.2f}%) - delta: {rec_diff:+.2f}%."
-        takeaways["speed_comparison"] = f"{top_dl_name} training time ({top_dl_time:.2f}s) is {speedup}x FASTER than DistilBERT ({dist_time:.2f}s)."
-        takeaways["size_comparison"] = f"{top_dl_name} model size ({top_dl_size:.2f}MB) is {size_ratio}x LIGHTER than DistilBERT ({dist_size:.2f}MB)."
-        
-        if dist_vram:
-            takeaways["vram_comparison"] = f"DistilBERT GPU VRAM requirement is {dist_vram:.1f}MB ({dist_vram/1024:.1f}GB), whereas autonomous {top_dl_name} requires only {top_dl_size:.2f}MB storage and operates efficiently on edge/low-resource hardware."
-
-    master_summary = {
-        "external_baseline": distilbert_data,
-        "autonomous_dl_models": dl_metrics,
-        "autonomous_ml_models": ml_metrics,
-        "cross_dataset_generalization": cross_data,
-        "mcnemar_significance_tests": mcnemar_data,
-        "seed_stability": seed_data,
-        "key_thesis_takeaways": takeaways
-    }
-
-    target_json_path = os.path.join(active_dl_dir, "complete_thesis_summary.json")
-    with open(target_json_path, "w", encoding="utf-8") as f:
-        json.dump(master_summary, f, indent=2, ensure_ascii=False)
-    
-    for tdir in [PLOTS_DIR, DL_LATEST_DIR, ML_RUN_DIR, ML_LATEST_DIR, active_ml_dir]:
-        if os.path.exists(tdir):
-            shutil.copy(target_json_path, os.path.join(tdir, "complete_thesis_summary.json"))
-
-    print(f"✅ Dynamic thesis summary JSON saved to: {target_json_path}")
-
-    # ─────────────────────────────────────────────────────────────
-    # DYNAMIC BAR CHARTS (ONLY BENCHMARKED MODELS)
-    # ─────────────────────────────────────────────────────────────
-    if len(models_to_plot) >= 2:
-        fig, (ax1, ax2, ax3) = plt.subplots(1, 3, figsize=(16, 5))
-
-        # Subplot 1: Accuracy & Recall
-        x = np.arange(len(models_to_plot))
-        width = 0.35
-        rects1 = ax1.bar(x - width/2, accs, width, label='Accuracy (%)', color='#2b5c8f')
-        rects2 = ax1.bar(x + width/2, recalls, width, label='Recall (%)', color='#e07a5f')
-        ax1.set_ylabel('Percentage (%)')
-        ax1.set_title('Accuracy vs Phishing Recall', fontweight='bold')
-        ax1.set_xticks(x)
-        ax1.set_xticklabels(models_to_plot, fontsize=9)
-        min_val = min(min(accs), min(recalls)) - 2.0
-        ax1.set_ylim(max(0, min_val), 100.5)
-        ax1.legend(loc='lower right')
-        ax1.grid(True, linestyle='--', alpha=0.4, axis='y')
-
-        # Subplot 2: Training Speed (Seconds)
-        palette_speed = ['#e63946', '#2a9d8f', '#e76f51', '#457b9d'][:len(models_to_plot)]
-        bars_speed = ax2.bar(models_to_plot, times, color=palette_speed)
-        ax2.set_ylabel('Training Time (Seconds)')
-        ax2.set_title('Training Speed (Lower is Better)', fontweight='bold')
-        ax2.set_xticks(x)
-        ax2.set_xticklabels(models_to_plot, fontsize=9)
-        ax2.grid(True, linestyle='--', alpha=0.4, axis='y')
-        for bar in bars_speed:
-            yval = bar.get_height()
-            ax2.text(bar.get_x() + bar.get_width()/2.0, yval + (max(times)*0.02), f"{yval:.1f}s", ha='center', va='bottom', fontsize=9, fontweight='bold')
-
-        # Subplot 3: Model Footprint (MB)
-        palette_size = ['#d90429', '#06d6a0', '#118ab2', '#ffd166'][:len(models_to_plot)]
-        bars_size = ax3.bar(models_to_plot, sizes, color=palette_size)
-        ax3.set_ylabel('Model Size (MB)')
-        ax3.set_title('Model Footprint / Storage Size', fontweight='bold')
-        ax3.set_xticks(x)
-        ax3.set_xticklabels(models_to_plot, fontsize=9)
-        ax3.grid(True, linestyle='--', alpha=0.4, axis='y')
-        for bar in bars_size:
-            yval = bar.get_height()
-            ax3.text(bar.get_x() + bar.get_width()/2.0, yval + (max(sizes)*0.02), f"{yval:.2f}MB" if yval < 10 else f"{int(yval)}MB", ha='center', va='bottom', fontsize=9, fontweight='bold')
-
-        plt.tight_layout()
-        target_plot_path = os.path.join(active_dl_dir, "external_vs_autonomous_comparison.png")
-        plt.savefig(target_plot_path, dpi=300)
-        plt.close()
-        
-        for tdir in [PLOTS_DIR, DL_LATEST_DIR, ML_RUN_DIR, ML_LATEST_DIR, active_ml_dir]:
-            if os.path.exists(tdir):
-                shutil.copy(target_plot_path, os.path.join(tdir, "external_vs_autonomous_comparison.png"))
-
-        print(f"✅ Dynamic comparison plot saved to: {target_plot_path}")
 
 if __name__ == "__main__":
     main()
