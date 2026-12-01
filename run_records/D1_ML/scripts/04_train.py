@@ -2,233 +2,252 @@ import warnings
 warnings.filterwarnings("ignore")
 
 import os
-import sys
 import json
-import time
 import random
+import time
 import gc
-import numpy as np
-import scipy.sparse as sp
 import joblib
+import numpy as np
+import scipy.sparse
 
 from sklearn.linear_model import LogisticRegression, SGDClassifier
 from sklearn.naive_bayes import MultinomialNB, GaussianNB
-from sklearn.ensemble import RandomForestClassifier, HistGradientBoostingClassifier, VotingClassifier
+from sklearn.ensemble import RandomForestClassifier, VotingClassifier, HistGradientBoostingClassifier
 from sklearn.svm import LinearSVC
 from sklearn.calibration import CalibratedClassifierCV
 from sklearn.metrics import accuracy_score, precision_score, recall_score, f1_score
 
 from resource_monitor import ResourceMonitor
 
-SEEDS = [42, 43, 44, 45, 46]
-RUN_DIR = "C:/TU/deu/tez_v3/thesis_pipeline/ML/runs/run_D1_ML_2026-11-28_18-42-28"
+def main():
+    train_x_path = 'C:/TU/deu/tez_v3/thesis_pipeline/ML/runs/run_D1_ML_2026-11-28_18-42-28/X_train.npz'
+    test_x_path = 'C:/TU/deu/tez_v3/thesis_pipeline/ML/runs/run_D1_ML_2026-11-28_18-42-28/X_test.npz'
+    train_y_path = 'C:/TU/deu/tez_v3/thesis_pipeline/ML/runs/run_D1_ML_2026-11-28_18-42-28/y_train.npy'
+    test_y_path = 'C:/TU/deu/tez_v3/thesis_pipeline/ML/runs/run_D1_ML_2026-11-28_18-42-28/y_test.npy'
+    params_path = 'C:/TU/deu/tez_v3/thesis_pipeline/ML/runs/run_D1_ML_2026-11-28_18-42-28/best_params.json'
 
-X_TRAIN_PATH = os.path.join(RUN_DIR, "X_train.npz")
-X_TEST_PATH = os.path.join(RUN_DIR, "X_test.npz")
-Y_TRAIN_PATH = os.path.join(RUN_DIR, "y_train.npy")
-Y_TEST_PATH = os.path.join(RUN_DIR, "y_test.npy")
-BEST_PARAMS_PATH = os.path.join(RUN_DIR, "best_params.json")
+    run_dir = os.path.dirname('C:/TU/deu/tez_v3/thesis_pipeline/ML/runs/run_D1_ML_2026-11-28_18-42-28/models')
+    predictions_dir = os.path.join(run_dir, "predictions")
+    models_dir = os.path.join(run_dir, "models")
+    os.makedirs(predictions_dir, exist_ok=True)
+    os.makedirs(models_dir, exist_ok=True)
 
-PREDICTIONS_DIR = os.path.join(RUN_DIR, "predictions")
-MODELS_DIR = os.path.join(RUN_DIR, "models")
+    if not os.path.exists(params_path):
+        raise FileNotFoundError(f"Hyperparameters file not found at: {params_path}")
 
-os.makedirs(PREDICTIONS_DIR, exist_ok=True)
-os.makedirs(MODELS_DIR, exist_ok=True)
+    with open(params_path, 'r', encoding='utf-8') as f:
+        best_params = json.load(f)
 
-# 1. Load Hyperparameters
-REQUIRED_KEYS = [
-    "LogisticRegression", "MultinomialNB", "GaussianNB",
-    "RandomForestClassifier", "LinearSVC", "SGDClassifier", "auto_model"
-]
+    required_keys = [
+        "LogisticRegression", "MultinomialNB", "GaussianNB",
+        "RandomForestClassifier", "LinearSVC", "SGDClassifier", "auto_model"
+    ]
+    for key in required_keys:
+        if key not in best_params:
+            raise ValueError(f"Missing required hyperparameter key '{key}' in {params_path}")
 
-if not os.path.exists(BEST_PARAMS_PATH):
-    raise FileNotFoundError(f"Best parameters file not found at: {BEST_PARAMS_PATH}")
+    X_train = scipy.sparse.load_npz(train_x_path)
+    X_test = scipy.sparse.load_npz(test_x_path)
+    y_train = np.ravel(np.load(train_y_path)).astype(int)
+    y_test = np.ravel(np.load(test_y_path)).astype(int)
 
-with open(BEST_PARAMS_PATH, "r", encoding="utf-8") as f:
-    best_params = json.load(f)
+    SEEDS = [42, 43, 44, 45, 46]
+    MODEL_NAMES = [
+        "LogisticRegression",
+        "MultinomialNB",
+        "GaussianNB",
+        "RandomForestClassifier",
+        "LinearSVC",
+        "SGDClassifier",
+        "VotingClassifier",
+        "auto_model"
+    ]
 
-for key in REQUIRED_KEYS:
-    if key not in best_params:
-        raise KeyError(f"Missing required hyperparameter key '{key}' in {BEST_PARAMS_PATH}")
+    model_descriptions = {
+        "LogisticRegression": f"LogisticRegression with tuned parameters {best_params['LogisticRegression']}",
+        "MultinomialNB": f"MultinomialNB with tuned parameters {best_params['MultinomialNB']}",
+        "GaussianNB": f"GaussianNB with tuned parameters {best_params['GaussianNB']}",
+        "RandomForestClassifier": f"RandomForestClassifier with tuned parameters {best_params['RandomForestClassifier']}",
+        "LinearSVC": f"LinearSVC with tuned parameters {best_params['LinearSVC']}",
+        "SGDClassifier": f"SGDClassifier with tuned parameters {best_params['SGDClassifier']}",
+        "VotingClassifier": f"VotingClassifier (soft voting) with members LogisticRegression + RandomForestClassifier + LinearSVC with parameters: LogisticRegression: {best_params['LogisticRegression']}, RandomForestClassifier: {best_params['RandomForestClassifier']}, LinearSVC: {best_params['LinearSVC']}",
+        "auto_model": f"HistGradientBoostingClassifier with tuned parameters {best_params['auto_model']}. HistGradientBoostingClassifier enables non-linear decision boundary modeling over engineered feature representations with histogram binning."
+    }
 
-# 2. Load Features and Labels
-X_train = sp.load_npz(X_TRAIN_PATH)
-X_test = sp.load_npz(X_TEST_PATH)
-y_train = np.ravel(np.load(Y_TRAIN_PATH)).astype(int)
-y_test = np.ravel(np.load(Y_TEST_PATH)).astype(int)
+    all_seed_results = {m: [] for m in MODEL_NAMES}
 
-MODELS = [
-    "LogisticRegression",
-    "MultinomialNB",
-    "GaussianNB",
-    "RandomForestClassifier",
-    "LinearSVC",
-    "SGDClassifier",
-    "VotingClassifier",
-    "auto_model"
-]
+    for model_name in MODEL_NAMES:
+        for s in SEEDS:
+            random.seed(s)
+            np.random.seed(s)
 
-all_seed_results = {m: [] for m in MODELS}
-seed_42_metrics = {}
+            needs_dense = model_name in ["GaussianNB", "auto_model"]
 
-for model_name in MODELS:
-    for seed in SEEDS:
-        random.seed(seed)
-        np.random.seed(seed)
+            if needs_dense:
+                X_tr_fit = X_train.toarray()
+                X_te_pred = X_test.toarray()
+            else:
+                X_tr_fit = X_train
+                X_te_pred = X_test
 
-        is_dense = model_name in ["GaussianNB", "auto_model"]
-        if is_dense:
-            X_tr = X_train.toarray()
-            X_te = X_test.toarray()
-        else:
-            X_tr = X_train
-            X_te = X_test
+            if model_name == "LogisticRegression":
+                lr_p = dict(best_params["LogisticRegression"])
+                lr_p["random_state"] = s
+                lr_p.setdefault("n_jobs", -1)
+                clf = LogisticRegression(**lr_p)
 
-        if model_name == "LogisticRegression":
-            clf = LogisticRegression(**best_params["LogisticRegression"], random_state=seed, n_jobs=-1)
-        elif model_name == "MultinomialNB":
-            clf = MultinomialNB(**best_params["MultinomialNB"])
-        elif model_name == "GaussianNB":
-            clf = GaussianNB(**best_params["GaussianNB"])
-        elif model_name == "RandomForestClassifier":
-            clf = RandomForestClassifier(**best_params["RandomForestClassifier"], random_state=seed, n_jobs=-1)
-        elif model_name == "LinearSVC":
-            clf = LinearSVC(**best_params["LinearSVC"], random_state=seed)
-        elif model_name == "SGDClassifier":
-            clf = SGDClassifier(**best_params["SGDClassifier"], random_state=seed, n_jobs=-1)
-        elif model_name == "VotingClassifier":
-            lr_member = LogisticRegression(**best_params["LogisticRegression"], random_state=seed, n_jobs=-1)
-            rf_member = RandomForestClassifier(**best_params["RandomForestClassifier"], random_state=seed, n_jobs=-1)
-            svc_member = LinearSVC(**best_params["LinearSVC"], random_state=seed)
-            cal_svc = CalibratedClassifierCV(svc_member, method='sigmoid', cv=3)
-            clf = VotingClassifier(
-                estimators=[
-                    ('lr', lr_member),
-                    ('rf', rf_member),
-                    ('svc', cal_svc)
-                ],
-                voting='soft',
-                n_jobs=-1
-            )
-        elif model_name == "auto_model":
-            clf = HistGradientBoostingClassifier(**best_params["auto_model"], random_state=seed)
-        else:
-            raise ValueError(f"Unknown model name: {model_name}")
+            elif model_name == "MultinomialNB":
+                mnb_p = dict(best_params["MultinomialNB"])
+                mnb_p.pop("random_state", None)
+                mnb_p.pop("n_jobs", None)
+                clf = MultinomialNB(**mnb_p)
 
-        monitor = ResourceMonitor()
-        monitor.start()
-        t0 = time.perf_counter()
-        clf.fit(X_tr, y_train)
-        time_s = round(time.perf_counter() - t0, 4)
-        resource_metrics = monitor.stop()
+            elif model_name == "GaussianNB":
+                gnb_p = dict(best_params["GaussianNB"])
+                gnb_p.pop("random_state", None)
+                gnb_p.pop("n_jobs", None)
+                clf = GaussianNB(**gnb_p)
 
-        pred = clf.predict(X_te)
+            elif model_name == "RandomForestClassifier":
+                rf_p = dict(best_params["RandomForestClassifier"])
+                rf_p["random_state"] = s
+                rf_p.setdefault("n_jobs", -1)
+                clf = RandomForestClassifier(**rf_p)
 
-        if hasattr(clf, "predict_proba"):
-            proba = clf.predict_proba(X_te)[:, 1]
-        elif hasattr(clf, "decision_function"):
-            proba = clf.decision_function(X_te)
-        else:
-            proba = pred.astype(np.float32)
+            elif model_name == "LinearSVC":
+                svc_p = dict(best_params["LinearSVC"])
+                svc_p["random_state"] = s
+                svc_p.pop("n_jobs", None)
+                clf = LinearSVC(**svc_p)
 
-        if is_dense:
-            del X_tr, X_te
-            gc.collect()
+            elif model_name == "SGDClassifier":
+                sgd_p = dict(best_params["SGDClassifier"])
+                sgd_p["random_state"] = s
+                sgd_p.setdefault("n_jobs", -1)
+                clf = SGDClassifier(**sgd_p)
 
-        pred_int8 = pred.astype(np.int8)
-        proba_float32 = proba.astype(np.float32)
+            elif model_name == "VotingClassifier":
+                lr_member = LogisticRegression(**{**best_params["LogisticRegression"], "random_state": s, "n_jobs": -1})
+                rf_member = RandomForestClassifier(**{**best_params["RandomForestClassifier"], "random_state": s, "n_jobs": -1})
+                svc_p = dict(best_params["LinearSVC"])
+                svc_p.pop("n_jobs", None)
+                svc_base = LinearSVC(**svc_p, random_state=s)
+                cal_svc = CalibratedClassifierCV(svc_base, method='sigmoid', cv=3)
 
-        acc = float(accuracy_score(y_test, pred))
-        prec = float(precision_score(y_test, pred, average='binary', zero_division=0))
-        rec = float(recall_score(y_test, pred, average='binary', zero_division=0))
-        f1 = float(f1_score(y_test, pred, average='binary', zero_division=0))
+                clf = VotingClassifier(
+                    estimators=[
+                        ('lr', lr_member),
+                        ('rf', rf_member),
+                        ('svc', cal_svc)
+                    ],
+                    voting='soft',
+                    n_jobs=-1
+                )
 
-        pred_path = os.path.join(PREDICTIONS_DIR, f"{model_name}_seed{seed}.npz")
-        np.savez_compressed(pred_path, pred=pred_int8, proba=proba_float32)
+            elif model_name == "auto_model":
+                auto_p = dict(best_params["auto_model"])
+                auto_p["random_state"] = s
+                auto_p.pop("n_jobs", None)
+                clf = HistGradientBoostingClassifier(**auto_p)
 
-        if seed == 42:
-            model_path = os.path.join(MODELS_DIR, f"{model_name}.pkl")
-            joblib.dump(clf, model_path)
+            monitor = ResourceMonitor()
+            monitor.start()
+            t0 = time.perf_counter()
+            clf.fit(X_tr_fit, y_train)
+            time_s = round(time.perf_counter() - t0, 4)
+            resource_metrics = monitor.stop()
 
-        rec_dict = {
-            "seed": seed,
-            "accuracy": round(acc, 4),
-            "precision": round(prec, 4),
-            "recall": round(rec, 4),
-            "f1": round(f1, 4),
-            "time_s": time_s
-        }
-        if isinstance(resource_metrics, dict):
-            for k, v in resource_metrics.items():
-                if isinstance(v, (int, float)):
-                    rec_dict[k] = round(v, 4)
-                else:
-                    rec_dict[k] = v
+            pred = clf.predict(X_te_pred)
 
-        all_seed_results[model_name].append(rec_dict)
+            if hasattr(clf, "predict_proba"):
+                proba = clf.predict_proba(X_te_pred)[:, 1]
+            elif hasattr(clf, "decision_function"):
+                proba = clf.decision_function(X_te_pred)
+            else:
+                proba = pred.astype(np.float32)
 
-        if seed == 42:
-            seed_42_metrics[model_name] = rec_dict
+            if needs_dense:
+                del X_tr_fit, X_te_pred
+                gc.collect()
 
-metrics_mean_std = {}
-for model_name, records in all_seed_results.items():
-    metrics_mean_std[model_name] = {}
-    metric_keys = [k for k in records[0].keys() if k != "seed"]
-    for k in metric_keys:
-        vals = [r[k] for r in records if k in r and isinstance(r[k], (int, float))]
-        if vals:
-            mean_val = float(np.mean(vals))
-            std_val = float(np.std(vals, ddof=0))
-            metrics_mean_std[model_name][k] = [round(mean_val, 4), round(std_val, 4)]
+            acc = float(accuracy_score(y_test, pred))
+            prec = float(precision_score(y_test, pred, average='binary', zero_division=0))
+            rec = float(recall_score(y_test, pred, average='binary', zero_division=0))
+            f1 = float(f1_score(y_test, pred, average='binary', zero_division=0))
 
-best_model = max(
-    MODELS,
-    key=lambda m: metrics_mean_std[m]["f1"][0]
-)
+            pred_save_path = os.path.join(predictions_dir, f"{model_name}_seed{s}.npz")
+            np.savez_compressed(pred_save_path, pred=pred.astype(np.int8), proba=proba.astype(np.float32))
 
-seed_results_data = {
-    "seeds": SEEDS,
-    "models": all_seed_results,
-    "metrics_mean_std": metrics_mean_std
-}
+            if s == 42:
+                model_save_path = os.path.join(models_dir, f"{model_name}.pkl")
+                joblib.dump(clf, model_save_path)
 
-seed_results_file = os.path.join(RUN_DIR, "seed_results.json")
-with open(seed_results_file, "w", encoding="utf-8") as f:
-    json.dump(seed_results_data, f, indent=2)
+            res_dict = {
+                "seed": s,
+                "accuracy": round(acc, 5),
+                "precision": round(prec, 5),
+                "recall": round(rec, 5),
+                "f1": round(f1, 5),
+                "time_s": time_s
+            }
+            if isinstance(resource_metrics, dict):
+                res_dict.update(resource_metrics)
 
-def fmt_p(p_dict):
-    return ", ".join(f"{k}={v}" for k, v in p_dict.items())
+            all_seed_results[model_name].append(res_dict)
 
-model_descriptions = {
-    "LogisticRegression": f"LogisticRegression with parameters: {fmt_p(best_params['LogisticRegression'])}.",
-    "MultinomialNB": f"MultinomialNB with parameters: {fmt_p(best_params['MultinomialNB'])}.",
-    "GaussianNB": f"GaussianNB with parameters: {fmt_p(best_params['GaussianNB'])}.",
-    "RandomForestClassifier": f"RandomForestClassifier with parameters: {fmt_p(best_params['RandomForestClassifier'])}.",
-    "LinearSVC": f"LinearSVC with parameters: {fmt_p(best_params['LinearSVC'])}.",
-    "SGDClassifier": f"SGDClassifier with parameters: {fmt_p(best_params['SGDClassifier'])}.",
-    "VotingClassifier": (
-        f"VotingClassifier soft voting ensemble over members LogisticRegression + RandomForestClassifier + LinearSVC: "
-        f"LogisticRegression({fmt_p(best_params['LogisticRegression'])}), "
-        f"RandomForestClassifier({fmt_p(best_params['RandomForestClassifier'])}), and "
-        f"CalibratedClassifierCV(LinearSVC({fmt_p(best_params['LinearSVC'])}), method='sigmoid', cv=3)."
-    ),
-    "auto_model": (
-        f"HistGradientBoostingClassifier architecture with parameters: {fmt_p(best_params['auto_model'])}. "
-        f"Histogram-based binning partitions features efficiently into discrete intervals, allowing fast non-linear decision boundary modeling "
-        f"and strong feature-interaction capture across high-dimensional TF-IDF vectors."
-    )
-}
+    metrics_mean_std = {}
+    seed_42_metrics = {}
+    best_model_name = None
+    best_mean_f1 = -1.0
 
-stdout_output = {
-    "ok": True,
-    "seeds": SEEDS,
-    "models_trained": MODELS,
-    "best_model": best_model,
-    "model_descriptions": model_descriptions,
-    "metrics": seed_42_metrics,
-    "metrics_mean_std": metrics_mean_std
-}
+    for model_name in MODEL_NAMES:
+        seed_list = all_seed_results[model_name]
+        s42_res = next(r for r in seed_list if r["seed"] == 42)
+        seed_42_metrics[model_name] = s42_res
 
-print("<<<JSON_START>>>")
-print(json.dumps(stdout_output, indent=2))
-print("<<<JSON_END>>>")
+        model_summary = {}
+        metric_keys = ["accuracy", "precision", "recall", "f1", "time_s"]
+        for k in s42_res.keys():
+            if k not in metric_keys and k != "seed" and isinstance(s42_res[k], (int, float)):
+                metric_keys.append(k)
+
+        for mk in metric_keys:
+            vals = [r[mk] for r in seed_list if mk in r]
+            if vals:
+                mean_v = float(np.mean(vals))
+                std_v = float(np.std(vals, ddof=0))
+                model_summary[mk] = [round(mean_v, 5), round(std_v, 5)]
+
+        metrics_mean_std[model_name] = model_summary
+
+        mean_f1 = model_summary["f1"][0]
+        if mean_f1 > best_mean_f1:
+            best_mean_f1 = mean_f1
+            best_model_name = model_name
+
+    seed_results_data = {
+        "seeds": SEEDS,
+        "models": all_seed_results,
+        "metrics_mean_std": metrics_mean_std
+    }
+
+    seed_results_path = os.path.join(run_dir, "seed_results.json")
+    with open(seed_results_path, 'w', encoding='utf-8') as f:
+        json.dump(seed_results_data, f, indent=2)
+
+    output_payload = {
+        "ok": True,
+        "seeds": SEEDS,
+        "models_trained": MODEL_NAMES,
+        "best_model": best_model_name,
+        "model_descriptions": model_descriptions,
+        "metrics": seed_42_metrics,
+        "metrics_mean_std": metrics_mean_std
+    }
+
+    print("<<<JSON_START>>>")
+    print(json.dumps(output_payload, indent=2))
+    print("<<<JSON_END>>>")
+
+if __name__ == "__main__":
+    main()
